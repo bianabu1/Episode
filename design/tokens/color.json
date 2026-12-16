@@ -1,0 +1,51 @@
+{
+  "themes": {
+    "dark": {
+      "ep.color.bg.canvas": "#0A0C12",
+      "ep.color.bg.surface": "#11141D",
+      "ep.color.bg.raised": "#171B27",
+      "ep.color.bg.elevated": "#1E2332",
+      "ep.color.bg.overlay": "#262C3E",
+      "ep.color.border.subtle": "#222838",
+      "ep.color.border.default": "#2E3548",
+      "ep.color.border.strong": "#434C66",
+      "ep.color.border.control": "#5A6484",
+      "ep.color.text.primary": "#F3F5FB",
+      "ep.color.text.secondary": "#B4BBCF",
+      "ep.color.text.tertiary": "#949CB6",
+      "ep.color.text.disabled": "#5D6580",
+      "ep.color.brand.default": "#5B4BEA",
+      "ep.color.brand.hover": "#6C5DF5",
+      "ep.color.brand.text": "#9A8FFF",
+      "ep.color.accent.creative": "#2DD4BF",
+      "ep.color.success": "#3DDC97",
+      "ep.color.warning": "#F7B955",
+      "ep.color.danger": "#FF6B81",
+      "ep.color.info": "#5BAEFF",
+      "ep.color.focus.ring": "#B7ACFF"
+    },
+    "light": {
+      "ep.color.bg.canvas": "#F5F6FA",
+      "ep.color.bg.surface": "#FFFFFF",
+      "ep.color.bg.raised": "#F0F2F8",
+      "ep.color.bg.elevated": "#FFFFFF",
+      "ep.color.bg.overlay": "#FFFFFF",
+      "ep.color.border.subtle": "#E6E9F2",
+      "ep.color.border.default": "#D8DCE8",
+      "ep.color.border.strong": "#B7BDD0",
+      "ep.color.border.control": "#8A92AB",
+      "ep.color.text.primary": "#121626",
+      "ep.color.text.secondary": "#454C63",
+      "ep.color.text.tertiary": "#5B637C",
+      "ep.color.brand.default": "#4B3DE0",
+      "ep.color.brand.hover": "#3A2DC4",
+      "ep.color.brand.text": "#4B3DE0",
+      "ep.color.accent.creative": "#0F8F7E",
+      "ep.color.success": "#0B7A57",
+      "ep.color.warning": "#8A5300",
+      "ep.color.danger": "#C2283F",
+      "ep.color.info": "#1B5FC2",
+      "ep.color.focus.ring": "#3A2DC4"
+    }
+  }
+}

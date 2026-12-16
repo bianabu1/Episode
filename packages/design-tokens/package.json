@@ -1,0 +1,13 @@
+{
+  "name": "@episode/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/generate.ts",
+  "types": "./src/generate.ts",
+  "scripts": {
+    "build": "node src/cli.ts build",
+    "check": "node src/cli.ts check",
+    "typecheck": "tsc --noEmit"
+  }
+}

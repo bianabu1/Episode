@@ -1,0 +1,11 @@
+{
+  "ep.font.size.display": { "size": "48px", "lineHeight": "52px", "weight": 800 },
+  "ep.font.size.h1": { "size": "32px", "lineHeight": "38px", "weight": 800 },
+  "ep.font.size.h2": { "size": "24px", "lineHeight": "30px", "weight": 700 },
+  "ep.font.size.h3": { "size": "20px", "lineHeight": "26px", "weight": 700 },
+  "ep.font.size.h4": { "size": "16px", "lineHeight": "22px", "weight": 700 },
+  "ep.font.size.body": { "size": "14px", "lineHeight": "21px", "weight": 400 },
+  "ep.font.size.body-lg": { "size": "16px", "lineHeight": "24px", "weight": 400 },
+  "ep.font.size.caption": { "size": "12px", "lineHeight": "16px", "weight": 500 },
+  "ep.font.size.overline": { "size": "11px", "lineHeight": "14px", "weight": 700 }
+}
