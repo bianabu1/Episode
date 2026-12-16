@@ -1,0 +1,33 @@
+{
+  "$schema": "./docs/schemas/plan.schema.json",
+  "project": "EPISODE",
+  "version": "0.1.0",
+  "gate": {
+    "G0": {
+      "description": "Pre-development audit, Red Team review, and written owner approval",
+      "status": "in_review"
+    }
+  },
+  "tasks": [
+    { "id": "EP-0001", "phase": 0, "title": "Source document inventory", "status": "completed", "evidence": "docs/discovery/01-inventory.md" },
+    { "id": "EP-0002", "phase": 0, "title": "Capability classification", "status": "completed", "evidence": "docs/discovery/02-capability-classification.md" },
+    { "id": "EP-0003", "phase": 0, "title": "Traceability matrix", "status": "not_started", "evidence": null },
+    { "id": "EP-0004", "phase": 0, "title": "Gap and contradiction register", "status": "in_review", "evidence": "docs/discovery/04-gap-register.md (G-001 to G-021)" },
+    { "id": "EP-0005", "phase": 0, "title": "Boundary review", "status": "not_started", "evidence": null },
+    { "id": "EP-0006", "phase": 0, "title": "Draft ADRs", "status": "completed", "evidence": "docs/adr/0001-0008 (0001-0004 accepted, 0005 accepted under delegation, 0006 recommended owner defaults, 0007 email authentication, 0008 signed URLs, all under delegation)" },
+    { "id": "EP-0007", "phase": 0, "title": "Root files", "status": "completed", "evidence": "README.md, IMPLEMENTATION_PLAN.md, plan.json" },
+    { "id": "EP-0007a", "phase": 0, "title": "Handoff folder and run prompts", "status": "in_progress", "evidence": "docs/handoffs/ (template not yet written)" },
+    { "id": "EP-0008", "phase": 0, "title": "Environment reconnaissance", "status": "completed", "evidence": "docs/discovery/01-inventory.md" },
+    { "id": "EP-0009", "phase": 0, "title": "Creative provider benchmark", "status": "blocked", "evidence": "Needs owner-supplied sandbox credentials" },
+    { "id": "EP-0101", "phase": 1, "title": "Monorepo scaffold (npm workspaces)", "status": "completed", "evidence": "package.json, tsconfig.base.json; npm run typecheck passes" },
+    { "id": "EP-0102", "phase": 1, "title": "Typed config validation", "status": "completed", "evidence": "packages/config/test/config.test.ts; 18/18 tests pass locally (vitest run)" },
+    { "id": "EP-0103", "phase": 1, "title": "API health endpoints", "status": "completed", "evidence": "apps/api/test/health.test.ts; live check on port 3917 returned ok/200" },
+    { "id": "EP-0104", "phase": 1, "title": "CI workflow", "status": "in_review", "evidence": ".github/workflows/ci.yml (not yet run on GitHub)" },
+    { "id": "EP-0105", "phase": 1, "title": "Permission matrix", "status": "completed", "evidence": "packages/permissions; docs/adr/0005-permission-matrix.md accepted under delegation" },
+    { "id": "EP-0108", "phase": 1, "title": "Port coordinator", "status": "blocked", "evidence": "Needs two concurrent workers with evidence" },
+    { "id": "EP-0201", "phase": 2, "title": "Password hashing, sessions, memberships", "status": "completed", "evidence": "packages/auth/test/auth.test.ts (9 tests): scrypt, hashed opaque sessions, expiry, revocation, membership lookup" },
+    { "id": "EP-0202", "phase": 2, "title": "Audit log", "status": "completed", "evidence": "audit_log table with RLS and recordAudit in packages/db; tenant isolation tested in packages/db/test/db.test.ts" },
+    { "id": "EP-0203", "phase": 2, "title": "Database migrations and tenant RLS", "status": "completed", "evidence": "database/migrations/0001_identity_and_tenancy.sql; packages/db/test/db.test.ts (5 tests) on in-process PGlite, no Docker or credentials" },
+    { "id": "EP-0204", "phase": 2, "title": "Real Postgres integration run", "status": "blocked", "evidence": "Needs DATABASE_URL from the owner; PGlite runs the same SQL meanwhile" }
+  ]
+}

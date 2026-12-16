@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EPISODE plan.json",
+  "type": "object",
+  "required": ["project", "version", "gate", "tasks"],
+  "properties": {
+    "project": { "type": "string" },
+    "version": { "type": "string" },
+    "gate": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["description", "status"],
+        "properties": {
+          "description": { "type": "string" },
+          "status": { "enum": ["not_started", "in_progress", "in_review", "blocked", "completed", "cancelled"] }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "phase", "title", "status", "evidence"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^EP-[0-9]{4}[a-z]?$" },
+          "phase": { "type": "integer", "minimum": 0, "maximum": 13 },
+          "title": { "type": "string" },
+          "status": { "enum": ["not_started", "in_progress", "blocked", "in_review", "completed", "cancelled"] },
+          "evidence": { "type": ["string", "null"] }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "status": { "const": "completed" } } },
+            "then": { "properties": { "evidence": { "type": "string", "minLength": 1 } } }
+          }
+        ]
+      }
+    }
+  }
+}

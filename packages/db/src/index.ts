@@ -1,0 +1,69 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import type { PGlite } from '@electric-sql/pglite';
+
+// Minimal query surface shared by PGlite and transactions, so callers in other
+// packages depend on this shape rather than on PGlite itself.
+export interface SqlClient {
+  query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
+}
+
+export interface TenantContext {
+  orgId?: string;
+  userId?: string;
+}
+
+export const MIGRATIONS_DIR = fileURLToPath(new URL('../../../database/migrations/', import.meta.url));
+
+export async function migrate(db: PGlite, dir: string = MIGRATIONS_DIR): Promise<string[]> {
+  await db.exec(
+    'CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());',
+  );
+  const applied = new Set(
+    (await db.query<{ version: string }>('SELECT version FROM schema_migrations')).rows.map((r) => r.version),
+  );
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
+  const newlyApplied: string[] = [];
+  for (const file of files) {
+    if (applied.has(file)) {
+      continue;
+    }
+    const sql = await readFile(`${dir}${file}`, 'utf8');
+    await db.transaction(async (tx) => {
+      await tx.exec(sql);
+      await tx.query('INSERT INTO schema_migrations (version) VALUES ($1)', [file]);
+    });
+    newlyApplied.push(file);
+  }
+  return newlyApplied;
+}
+
+// Runs fn as the restricted application role with tenant settings in effect for
+// row-level security. Settings are transaction-local so they cannot leak to the
+// next request that reuses the connection.
+export async function withTenantContext<T>(
+  db: PGlite,
+  context: TenantContext,
+  fn: (tx: SqlClient) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.query('SET LOCAL ROLE episode_app');
+    await tx.query("SELECT set_config('app.org_id', $1, true), set_config('app.user_id', $2, true)", [
+      context.orgId ?? '',
+      context.userId ?? '',
+    ]);
+    return fn(tx);
+  });
+}
+
+export async function recordAudit(
+  client: SqlClient,
+  entry: { orgId: string; actorUserId: string | null; action: string; target?: string },
+): Promise<void> {
+  await client.query('INSERT INTO audit_log (org_id, actor_user_id, action, target) VALUES ($1, $2, $3, $4)', [
+    entry.orgId,
+    entry.actorUserId,
+    entry.action,
+    entry.target ?? null,
+  ]);
+}

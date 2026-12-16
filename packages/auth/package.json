@@ -1,0 +1,15 @@
+{
+  "name": "@episode/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@episode/db": "^0.1.0",
+    "@episode/permissions": "^0.1.0"
+  }
+}
