@@ -24,7 +24,7 @@
     { "id": "EP-0103", "phase": 1, "title": "API health endpoints", "status": "completed", "evidence": "apps/api/test/health.test.ts; live check on port 3917 returned ok/200" },
     { "id": "EP-0104", "phase": 1, "title": "CI workflow", "status": "in_review", "evidence": ".github/workflows/ci.yml (not yet run on GitHub)" },
     { "id": "EP-0105", "phase": 1, "title": "Permission matrix", "status": "completed", "evidence": "packages/permissions; docs/adr/0005-permission-matrix.md accepted under delegation" },
-    { "id": "EP-0108", "phase": 1, "title": "Port coordinator", "status": "blocked", "evidence": "Needs two concurrent workers with evidence" },
+    { "id": "EP-0108", "phase": 1, "title": "Port coordinator", "status": "completed", "evidence": "packages/test-coordinator: lease store with TTL reaping, bind-checked port allocation; two real worker processes run in parallel and the killed worker's lease is reaped within TTL (docs/evidence/ep-0108-parallel-workers.json)" },
     { "id": "EP-0201", "phase": 2, "title": "Password hashing, sessions, memberships", "status": "completed", "evidence": "packages/auth/test/auth.test.ts (9 tests): scrypt, hashed opaque sessions, expiry, revocation, membership lookup" },
     { "id": "EP-0202", "phase": 2, "title": "Audit log", "status": "completed", "evidence": "audit_log table with RLS and recordAudit in packages/db; tenant isolation tested in packages/db/test/db.test.ts" },
     { "id": "EP-0203", "phase": 2, "title": "Database migrations and tenant RLS", "status": "completed", "evidence": "database/migrations/0001_identity_and_tenancy.sql; packages/db/test/db.test.ts (5 tests) on in-process PGlite, no Docker or credentials" },

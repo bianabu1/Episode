@@ -1,0 +1,30 @@
+{
+  "test": "port coordinator parallel workers",
+  "ttlMs": 1500,
+  "workers": [
+    {
+      "workerId": "worker-a",
+      "port": 60902,
+      "servedRequest": {
+        "workerId": "worker-a",
+        "port": 60902
+      }
+    },
+    {
+      "workerId": "worker-b",
+      "port": 60903,
+      "servedRequest": {
+        "workerId": "worker-b",
+        "port": 60903
+      }
+    }
+  ],
+  "killedWorker": "worker-a",
+  "reapedLeases": 1,
+  "activeLeasesAfterKill": [
+    "worker-b"
+  ],
+  "recoveryWindowMs": 2025,
+  "totalRunMs": 2737,
+  "recordedAt": "2026-12-16T15:40:40.873Z"
+}

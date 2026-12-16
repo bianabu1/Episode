@@ -1,4 +1,5 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import { randomUUID } from 'node:crypto';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AppConfig } from '@episode/config';
 
 export interface BuildServerOptions {
@@ -7,6 +8,10 @@ export interface BuildServerOptions {
   // hermetic and the server does not depend on a running database.
   readinessChecks?: Array<() => Promise<void>>;
 }
+
+// Caller-supplied IDs are accepted only in a safe shape, so logs cannot be
+// flooded with arbitrary strings.
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
 export function buildServer({ config, readinessChecks = [] }: BuildServerOptions): FastifyInstance {
   const app = Fastify({
@@ -20,6 +25,42 @@ export function buildServer({ config, readinessChecks = [] }: BuildServerOptions
               censor: '[REDACTED]',
             },
           },
+    requestIdHeader: false,
+    genReqId: (request) => {
+      const supplied = request.headers['x-request-id'];
+      return typeof supplied === 'string' && REQUEST_ID_PATTERN.test(supplied) ? supplied : randomUUID();
+    },
+    requestTimeout: config.REQUEST_TIMEOUT_MS,
+    connectionTimeout: config.REQUEST_TIMEOUT_MS,
+    forceCloseConnections: 'idle',
+  });
+
+  // Every response carries the correlation ID so a client report can be matched
+  // to server logs.
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('x-request-id', request.id);
+    return payload;
+  });
+
+  // One error shape for every failure. Internal details stay in logs.
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    const statusCode = error.statusCode && error.statusCode >= 400 ? error.statusCode : 500;
+    if (statusCode >= 500) {
+      request.log.error({ err: error }, 'unhandled request error');
+    }
+    reply.code(statusCode).send({
+      error: {
+        code: statusCode >= 500 ? 'internal_error' : (error.code ?? 'request_error').toLowerCase(),
+        message: statusCode >= 500 ? 'Internal server error.' : error.message,
+        requestId: request.id,
+      },
+    });
+  });
+
+  app.setNotFoundHandler((request, reply) => {
+    reply.code(404).send({
+      error: { code: 'not_found', message: 'Route not found.', requestId: request.id },
+    });
   });
 
   // Liveness: the process is up. It never checks dependencies.

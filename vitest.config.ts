@@ -7,6 +7,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.ts'],
+      // Process entry points run in their own process; they are verified by
+      // process-level checks (see docs/evidence), not in-process coverage.
+      exclude: ['apps/api/src/main.ts', 'packages/test-coordinator/src/worker.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },

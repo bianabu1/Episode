@@ -14,6 +14,13 @@ describe('loadConfig', () => {
     expect(loadConfig({ API_PORT: '4100' }).API_PORT).toBe(4100);
   });
 
+  it('defaults request and shutdown timeouts and rejects a timeout below the floor', () => {
+    const config = loadConfig({});
+    expect(config.REQUEST_TIMEOUT_MS).toBe(30000);
+    expect(config.SHUTDOWN_TIMEOUT_MS).toBe(10000);
+    expect(() => loadConfig({ REQUEST_TIMEOUT_MS: '10' })).toThrow(/REQUEST_TIMEOUT_MS/);
+  });
+
   it('rejects an out-of-range port, naming the variable only', () => {
     expect(() => loadConfig({ API_PORT: '70000' })).toThrow(ConfigError);
     expect(() => loadConfig({ API_PORT: '70000' })).toThrow(/API_PORT/);
