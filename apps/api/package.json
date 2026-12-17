@@ -13,6 +13,7 @@
     "@episode/config": "0.1.0",
     "@episode/db": "0.1.0",
     "@episode/permissions": "0.1.0",
+    "@fastify/rate-limit": "^10.3.0",
     "fastify": "^5.12.10",
     "zod": "^4.6.7"
   },

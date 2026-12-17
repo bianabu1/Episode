@@ -53,7 +53,7 @@ async function call(
 }
 
 function cookieValue(setCookie: string): string {
-  return setCookie.split(';')[0].slice(`${COOKIE_NAME}=`.length);
+  return (setCookie.split(';')[0] ?? '').slice(`${COOKIE_NAME}=`.length);
 }
 
 function uniqueEmail(): string {
@@ -66,8 +66,10 @@ function uniqueSlug(): string {
 
 async function registerUser(email = uniqueEmail(), password = PASSWORD) {
   const res = await call('/auth/register', { method: 'POST', body: { email, password } });
-  if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
-  return { email, password, userId: res.body.userId as string };
+  if (res.status !== 202) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
+  const login = await call('/auth/login', { method: 'POST', body: { email, password } });
+  if (login.status !== 200) throw new Error(`login after register failed: ${login.status}`);
+  return { email, password, userId: login.body.userId as string };
 }
 
 async function loginUser(email: string, password = PASSWORD): Promise<string> {
@@ -102,14 +104,14 @@ afterAll(async () => {
 });
 
 describe('POST /auth/register', () => {
-  it('returns 201 with a userId', async () => {
-    const res = await call('/auth/register', {
-      method: 'POST',
-      body: { email: uniqueEmail(), password: PASSWORD },
-    });
-    expect(res.status).toBe(201);
-    expect(typeof res.body.userId).toBe('string');
-    expect(res.body.userId.length).toBeGreaterThan(0);
+  it('returns 202 with the same body for a new and an existing email', async () => {
+    const email = uniqueEmail();
+    const first = await call('/auth/register', { method: 'POST', body: { email, password: PASSWORD } });
+    const second = await call('/auth/register', { method: 'POST', body: { email, password: PASSWORD } });
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+    expect(first.body).toEqual(second.body);
+    expect(first.body.userId).toBeUndefined();
   });
 
   it('rejects unknown fields such as role with 400', async () => {

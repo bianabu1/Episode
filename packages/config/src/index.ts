@@ -3,7 +3,7 @@ import { z } from 'zod';
 const portSchema = z.coerce.number().int().min(1).max(65535);
 
 export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   API_PORT: portSchema.default(3000),
   API_HOST: z.string().min(1).default('127.0.0.1'),
