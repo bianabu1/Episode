@@ -189,7 +189,7 @@ describe('database migrations and tenant isolation', () => {
     ).rejects.toThrow();
   });
 
-  it('refuses UPDATE, DELETE and TRUNCATE on audit entries even for the table owner (EP-0207)', async () => {
+  it('refuses UPDATE, DELETE and TRUNCATE on audit entries for every role (EP-0207)', async () => {
     await withTenantContext(db, { orgId: orgA }, (tx) => recordAudit(tx, { tokenHash: tokenHashA, orgId: orgA, action: 'member.invite' }));
     await expect(db.query("UPDATE audit_log SET action = 'x'")).rejects.toThrow(/append-only/);
     await expect(db.query('DELETE FROM audit_log')).rejects.toThrow(/append-only/);
@@ -552,11 +552,69 @@ describe('database migrations and tenant isolation', () => {
       ).rejects.toThrow();
     });
 
-    it('keeps the platform audit log append-only, even for the table owner', async () => {
+    it('refuses UPDATE, DELETE and TRUNCATE on platform audit entries, even when triggers are replicated away (RT-0014)', async () => {
       await db.query("INSERT INTO platform_audit_log (action) VALUES ('test.seed')");
       await expect(db.query("UPDATE platform_audit_log SET action = 'forged'")).rejects.toThrow(/append-only/);
       await expect(db.query('DELETE FROM platform_audit_log')).rejects.toThrow(/append-only/);
       await expect(db.query('TRUNCATE platform_audit_log')).rejects.toThrow(/append-only/);
+      await db.query('SET session_replication_role = replica');
+      try {
+        await expect(db.query("UPDATE platform_audit_log SET action = 'forged'")).rejects.toThrow(/append-only/);
+      } finally {
+        await db.query('SET session_replication_role = origin');
+      }
+    });
+
+    it('records each platform session mint and revoke, and ends the session on revoke (RT-0012, RT-0015)', async () => {
+      const hash = randomBytes(32).toString('hex');
+      await db.query("SELECT platform_create_session($1, $2, now() + interval '4 hours')", [supportId, hash]);
+      const minted = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM platform_audit_log WHERE action = 'platform.session_created' AND actor_identity_id = $1", [supportId]);
+      expect(minted.rows[0]!.n).toBe(1);
+
+      await db.query('SELECT platform_revoke_session($1)', [hash]);
+      const live = await platformQuery('SELECT actor_id FROM platform_resolve_session($1)', [hash]);
+      expect(live.rows).toHaveLength(0);
+      const revoked = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM platform_audit_log WHERE action = 'platform.session_revoked'");
+      expect(revoked.rows[0]!.n).toBe(1);
+      await expect(db.query('SELECT platform_revoke_session($1)', [hash])).rejects.toThrow(/no live platform session/);
+    });
+
+    it('limits break-glass to two grants per identity and four per tenant in 24 hours (RT-0013)', async () => {
+      const secondOwner = await identity('owner2@episode.test', 'platform_owner');
+      const thirdAdmin = await identity('admin3@episode.test', 'platform_administrator');
+      const secondOwnerToken = await platformSession(secondOwner);
+      const thirdAdminToken = await platformSession(thirdAdmin);
+      const reason = 'Outage investigation';
+      await platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [ownerToken, orgA, reason]);
+      await platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [ownerToken, orgA, reason]);
+      await expect(platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [ownerToken, orgA, reason])).rejects.toThrow(
+        /limit reached for this identity/,
+      );
+      await platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [secondOwnerToken, orgA, reason]);
+      await platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [secondOwnerToken, orgA, reason]);
+      await expect(platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [thirdAdminToken, orgA, reason])).rejects.toThrow(
+        /limit reached for this organization/,
+      );
+    });
+
+    it('stops tenant access once the identity no longer holds a tenant-access role (RT-0018)', async () => {
+      await grantSupport(supportId);
+      await db.query("UPDATE platform_identities SET role = 'platform_agent' WHERE id = $1", [supportId]);
+      await expect(platformQuery('SELECT * FROM platform_view_organization($1, $2)', [supportToken, orgA])).rejects.toThrow(
+        /no active support access/,
+      );
+      const listed = await platformQuery('SELECT slug FROM platform_list_granted_organizations($1)', [supportToken]);
+      expect(listed.rows).toHaveLength(0);
+    });
+
+    it('writes a tenant-side audit row that names the platform identity on each tenant read (RT-0016)', async () => {
+      await grantSupport(supportId);
+      await platformQuery('SELECT * FROM platform_view_organization($1, $2)', [supportToken, orgA]);
+      const rows = await db.query<{ action: string; target: string }>(
+        "SELECT action, target FROM audit_log WHERE org_id = $1 AND action = 'tenant.read'",
+        [orgA],
+      );
+      expect(rows.rows).toEqual([expect.objectContaining({ target: `organization read by platform identity ${supportId}` })]);
     });
   });
 });

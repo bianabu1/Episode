@@ -5,9 +5,11 @@ ALTER TABLE audit_log
   ADD COLUMN correlation_id uuid NOT NULL DEFAULT gen_random_uuid();
 
 -- RLS and grants do not stop a table owner or superuser from rewriting history.
--- A trigger runs for every role, so UPDATE, DELETE, and TRUNCATE are refused
--- everywhere. Organization deletion is blocked while audit rows exist, which is
--- intended: the trail outlives tenant data.
+-- The triggers refuse UPDATE, DELETE, and TRUNCATE for every role, and 0005 makes
+-- them fire even under session_replication_role = replica. They do not stop the
+-- table owner from running ALTER TABLE to drop them, so production must keep the
+-- owner role separate from the runtime roles. Organization deletion is blocked
+-- while audit rows exist, which is intended: the trail outlives tenant data.
 CREATE FUNCTION audit_log_block_mutation()
 RETURNS trigger
 LANGUAGE plpgsql

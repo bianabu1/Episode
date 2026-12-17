@@ -436,7 +436,9 @@ GRANT EXECUTE ON FUNCTION auth_list_organizations(text) TO episode_app;
 GRANT EXECUTE ON FUNCTION create_organization(text, text, text) TO episode_app;
 
 -- Login-only role. Only the auth service connects as episode_auth. It can look up
--- a password hash, register a user, and create a session, and nothing else.
+-- a password hash, register a user, and create a session. Migrations 0004 and 0005
+-- also let it mint and revoke platform sessions. Each of those calls is audited on
+-- the platform side, so this role is trusted to call them only after its own checks.
 GRANT USAGE ON SCHEMA public TO episode_auth;
 GRANT EXECUTE ON FUNCTION auth_lookup_user(text) TO episode_auth;
 GRANT EXECUTE ON FUNCTION auth_register_user(text, text) TO episode_auth;
