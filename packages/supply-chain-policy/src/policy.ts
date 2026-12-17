@@ -15,17 +15,17 @@ export const LICENSE_EXCEPTIONS: ReadonlyArray<{ packagePrefix: string; license:
   {
     packagePrefix: 'sharp',
     license: 'LGPL-3.0-or-later',
-    reason: 'Prebuilt libvips loaded dynamically by next image optimization; owner review pending (G-029).',
+    reason: 'Prebuilt libvips loaded dynamically by next image optimization. Accepted by owner bburish 2026-12-17 (G-029).',
   },
   {
     packagePrefix: '@img/sharp-',
     license: 'LGPL-3.0-or-later',
-    reason: 'Platform binaries for sharp; same review as sharp (G-029).',
+    reason: 'Platform binaries for sharp. Accepted by owner bburish 2026-12-17 with sharp (G-029).',
   },
   {
     packagePrefix: 'caniuse-lite',
     license: 'CC-BY-4.0',
-    reason: 'Browser compatibility data, not shipped as code; owner review pending (G-029).',
+    reason: 'Browser compatibility data, not shipped as code. Accepted by owner bburish 2026-12-17 (G-029).',
   },
 ];
 

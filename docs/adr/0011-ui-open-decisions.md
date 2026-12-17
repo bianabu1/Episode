@@ -1,6 +1,6 @@
 # ADR 0011: Defaults for Part 30.10 open UI decisions
 
-Status: **Accepted under the owner's delegation** ("do the recommendation thing you think better"). Owner: bburish. Approver: bburish (delegated). Brand direction (row 4) still needs the owner's explicit approval before design system v1, because it is a business decision.
+Status: **Accepted**. Owner: bburish. Approved explicitly by bburish on 2026-12-17 through the decision form, which included the brand direction defaults in row 4.
 
 ## Decisions
 

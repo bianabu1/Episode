@@ -13,9 +13,9 @@
       "proposed_fix": "Revoke direct write grants on memberships from episode_app, split select and write policies, and route role changes through set_membership_role, which requires owner or admin.",
       "required_tests": ["packages/db/test/db.test.ts: self-promotion, cross-org insert, and admin-only set_membership_role"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
+      "status": "in_progress",
       "exception": null,
-      "retest": null
+      "retest": { "passed": false, "by": "security-review (independent retest)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0002",
@@ -30,9 +30,9 @@
       "proposed_fix": "Grant only SELECT and INSERT on audit_log to episode_app.",
       "required_tests": ["packages/db/test/db.test.ts: audit UPDATE and DELETE rejected"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
+      "status": "closed",
       "exception": null,
-      "retest": null
+      "retest": { "passed": true, "by": "security-review (independent retest)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0003",
@@ -47,9 +47,9 @@
       "proposed_fix": "Remove direct read of password_hash and direct session UPDATE/DELETE from episode_app. Use SECURITY DEFINER auth_lookup_user and auth_revoke_session, and call them from packages/auth.",
       "required_tests": ["packages/db/test/db.test.ts: password_hash read and session UPDATE rejected"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
+      "status": "in_progress",
       "exception": null,
-      "retest": null
+      "retest": { "passed": false, "by": "security-review (independent retest)", "date": "2026-12-17" }
     }
   ]
 }
