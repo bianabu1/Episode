@@ -1,6 +1,4 @@
-import type { ReactNode } from 'react';
-
-export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+import { type BadgeTone, type StatusKey, statusEntry } from '../../status/registry.ts';
 
 // Each tone pairs a glyph with its label so status is never conveyed by color alone.
 const GLYPHS: Record<BadgeTone, string> = {
@@ -11,11 +9,13 @@ const GLYPHS: Record<BadgeTone, string> = {
   info: 'i',
 };
 
-export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
+// The single status badge (blueprint 30.7). Label and tone come from the status registry.
+export function Badge({ status }: { status: StatusKey }) {
+  const { label, tone } = statusEntry(status);
   return (
     <span className={`ep-badge ep-badge--${tone}`}>
       <span aria-hidden="true">{GLYPHS[tone]}</span>
-      {children}
+      {label}
     </span>
   );
 }

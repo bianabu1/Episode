@@ -19,8 +19,8 @@ describe('Button', () => {
 });
 
 describe('Badge', () => {
-  it('pairs a hidden glyph with a text label so status is not color-only', () => {
-    const html = renderToStaticMarkup(createElement(Badge, { tone: 'danger', children: 'Failed' }));
+  it('takes its label and tone from the status registry and pairs a glyph', () => {
+    const html = renderToStaticMarkup(createElement(Badge, { status: 'job.failed' }));
     expect(html).toContain('<span aria-hidden="true">✕</span>Failed');
     expect(html).toContain('class="ep-badge ep-badge--danger"');
   });
