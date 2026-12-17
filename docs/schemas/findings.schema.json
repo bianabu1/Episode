@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EPISODE Red Team findings tracker",
+  "type": "object",
+  "required": ["findings"],
+  "additionalProperties": false,
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/finding" }
+    }
+  },
+  "$defs": {
+    "person": { "type": "string", "minLength": 1 },
+    "isoDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "finding": {
+      "type": "object",
+      "required": [
+        "id", "gate", "target", "category", "description", "evidence", "impact",
+        "likelihood", "severity", "proposed_fix", "required_tests", "owner", "status", "exception", "retest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^RT-[0-9]{4}$" },
+        "gate": { "type": "string", "pattern": "^G[0-9]+(-phase-[0-9]+)?$" },
+        "target": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "evidence": { "type": "string", "minLength": 1 },
+        "impact": { "type": "string", "minLength": 1 },
+        "likelihood": { "enum": ["low", "medium", "high"] },
+        "severity": { "enum": ["critical", "high", "medium", "low"] },
+        "proposed_fix": { "type": "string", "minLength": 1 },
+        "required_tests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        "owner": { "$ref": "#/$defs/person" },
+        "status": { "enum": ["open", "in_progress", "fixed_pending_retest", "closed", "accepted_exception"] },
+        "exception": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["approver", "reason", "expires"],
+              "additionalProperties": false,
+              "properties": {
+                "approver": { "$ref": "#/$defs/person" },
+                "reason": { "type": "string", "minLength": 1 },
+                "expires": { "$ref": "#/$defs/isoDate" }
+              }
+            }
+          ]
+        },
+        "retest": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["passed", "by", "date"],
+              "additionalProperties": false,
+              "properties": {
+                "passed": { "type": "boolean" },
+                "by": { "$ref": "#/$defs/person" },
+                "date": { "$ref": "#/$defs/isoDate" }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

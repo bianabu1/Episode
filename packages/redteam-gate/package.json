@@ -1,0 +1,15 @@
+{
+  "name": "@episode/redteam-gate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/gate.ts",
+  "types": "./src/gate.ts",
+  "scripts": {
+    "check": "node src/cli.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0"
+  }
+}

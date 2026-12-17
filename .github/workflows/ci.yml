@@ -17,9 +17,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run plan:validate
+      - run: npm run redteam:gate
       - run: npm run tokens:check
       - run: npx vitest run --coverage
       - run: npm audit --omit=dev --audit-level=high
+      - run: npm run sbom
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
 
   e2e:
     runs-on: ubuntu-latest
