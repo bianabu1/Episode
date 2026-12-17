@@ -7,6 +7,7 @@ export const SESSION_COOKIE = 'episode_session';
 declare module 'fastify' {
   interface FastifyRequest {
     userId?: string;
+    sessionToken?: string;
   }
 }
 
@@ -29,11 +30,12 @@ export function createSessionGuard(client: SqlClient): preHandlerAsyncHookHandle
   return async (request, reply) => {
     const token = readCookie(request.headers.cookie, SESSION_COOKIE);
     const userId = token ? await resolveSession(client, token) : null;
-    if (!userId) {
+    if (!token || !userId) {
       return reply.code(401).send({
         error: { code: 'unauthenticated', message: 'Sign in required.', requestId: request.id },
       });
     }
     request.userId = userId;
+    request.sessionToken = token;
   };
 }

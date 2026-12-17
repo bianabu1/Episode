@@ -1,19 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AppConfig } from '@episode/config';
+import type { SqlClient } from '@episode/db';
+import { registerIdentityRoutes } from './identity-routes.ts';
 
 export interface BuildServerOptions {
   config: AppConfig;
   // Readiness checks (for example, database ping) are injected so tests stay
   // hermetic and the server does not depend on a running database.
   readinessChecks?: Array<() => Promise<void>>;
+  // When provided, identity endpoints are registered against this client.
+  db?: SqlClient;
 }
 
 // Caller-supplied IDs are accepted only in a safe shape, so logs cannot be
 // flooded with arbitrary strings.
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
-export function buildServer({ config, readinessChecks = [] }: BuildServerOptions): FastifyInstance {
+export function buildServer({ config, readinessChecks = [], db }: BuildServerOptions): FastifyInstance {
   const app = Fastify({
     logger:
       config.NODE_ENV === 'test'
@@ -79,6 +83,10 @@ export function buildServer({ config, readinessChecks = [] }: BuildServerOptions
       return { status: 'not_ready' };
     }
   });
+
+  if (db) {
+    registerIdentityRoutes(app, db, config);
+  }
 
   return app;
 }
