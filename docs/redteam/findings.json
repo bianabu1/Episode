@@ -13,9 +13,9 @@
       "proposed_fix": "Revoke direct write grants on memberships from episode_app, split select and write policies, and route role changes through set_membership_role, which requires owner or admin.",
       "required_tests": ["packages/db/test/db.test.ts: self-promotion, cross-org insert, and admin-only set_membership_role"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
+      "status": "closed",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 3b87744)", "date": "2026-12-17" }
+      "retest": { "passed": true, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0002",
@@ -64,9 +64,9 @@
       "proposed_fix": "Make tenant reads and audit writes go through SECURITY DEFINER functions that verify the session token and membership before acting. Drop direct SELECT on memberships and direct INSERT on audit_log for episode_app. Add a test where a non-member sets a foreign app.org_id.",
       "required_tests": ["packages/db/test/db.test.ts: foreign app.org_id returns no memberships and cannot insert audit rows"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
+      "status": "closed",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 3b87744)", "date": "2026-12-17" }
+      "retest": { "passed": true, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0005",
@@ -110,14 +110,48 @@
       "description": "RESET ROLE inside an episode_app transaction restores the connection role's privileges when the runtime connects as a privileged role.",
       "evidence": "Retest at 3b87744 read memberships after RESET ROLE on PGlite's superuser connection.",
       "impact": "Only matters if the production runtime connects as a privileged or owner role. Depends on EP-0204.",
-      "likelihood": "low",
-      "severity": "low",
+      "likelihood": "medium",
+      "severity": "high",
       "proposed_fix": "Connect the runtime as a non-owner login role that is a member of episode_app only, and do not expose RESET ROLE in application code.",
       "required_tests": ["EP-0204: role setup check against real Postgres"],
       "owner": "episode-dev",
       "status": "open",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 3b87744)", "date": "2026-12-17" }
+      "retest": { "passed": false, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
+    },
+    {
+      "id": "RT-0008",
+      "gate": "G2-phase-1",
+      "target": "database/migrations/0001_identity_and_tenancy.sql (set_membership_role)",
+      "category": "authz",
+      "description": "An owner can add any user id to their organization with no invitation or consent step.",
+      "evidence": "Retest at 746a216: an org A owner added an org B user, and that user's token then listed org A.",
+      "impact": "Users can be placed in organizations they did not join.",
+      "likelihood": "medium",
+      "severity": "high",
+      "proposed_fix": "Add an invitation and acceptance record, or restrict adding members to a verified invite. This is a product decision, so the owner must choose the approach.",
+      "required_tests": ["packages/db/test/db.test.ts: adding a member requires an accepted invitation"],
+      "owner": "episode-dev",
+      "status": "open",
+      "exception": null,
+      "retest": { "passed": false, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
+    },
+    {
+      "id": "RT-0009",
+      "gate": "G2-phase-1",
+      "target": "database/migrations/0001_identity_and_tenancy.sql (organizations_select)",
+      "category": "information-disclosure",
+      "description": "organizations SELECT is USING (true), so every tenant can see every organization's name and slug.",
+      "evidence": "Retest at 746a216 (P4c, lines unverified).",
+      "impact": "Organization names and slugs are visible across tenants.",
+      "likelihood": "medium",
+      "severity": "low",
+      "proposed_fix": "Decide whether org names are public. If not, scope SELECT to the caller's memberships.",
+      "required_tests": ["packages/db/test/db.test.ts: org B is not visible to org A context unless a member"],
+      "owner": "episode-dev",
+      "status": "open",
+      "exception": null,
+      "retest": { "passed": false, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
     }
   ]
 }
