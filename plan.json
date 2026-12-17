@@ -40,6 +40,6 @@
     { "id": "EP-0205", "phase": 2, "title": "Agency-to-client grants", "status": "completed", "evidence": "database/migrations/0002_client_grants.sql; packages/db/test/db.test.ts (9 grant tests: owner-only offers, consent, expiry, revocation, cross-agency refusal); ADR 0019" },
     { "id": "EP-0206", "phase": 2, "title": "Platform Admin access model", "status": "completed", "evidence": "database/migrations/0004_platform_admin.sql, 0005_platform_hardening.sql; packages/db/test/db.test.ts (platform administration block); ADRs 0021, 0022; RT-0012..0016 and RT-0018 closed by independent retest" },
     { "id": "EP-0207", "phase": 2, "title": "Audit hardening", "status": "completed", "evidence": "database/migrations/0003_audit_hardening.sql, 0005 (ENABLE ALWAYS triggers); packages/db/test/db.test.ts (EP-0207 tests); ADR 0020; RT-0014 closed by independent retest. RT-0017 (audit action allowlist) deferred to Phase 3" },
-    { "id": "EP-0208", "phase": 2, "title": "Identity QA, black-box", "status": "pending", "evidence": "" }
+    { "id": "EP-0208", "phase": 2, "title": "Identity QA, black-box", "status": "blocked", "evidence": "Blocked: no identity HTTP endpoints exist in apps/api (only /health/*). Acceptance requires black-box tests run against a deployed test environment, which depends on EP-0204 (DATABASE_URL) and EP-0009/EP-0111 (owner tasks)." }
   ]
 }
