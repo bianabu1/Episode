@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migrate, recordAudit, withTenantContext } from '../src/index.ts';
+import { assertLeastPrivilegeConnection, migrate, recordAudit, withTenantContext } from '../src/index.ts';
 
 describe('database migrations and tenant isolation', () => {
   let db: PGlite;
@@ -85,7 +85,49 @@ describe('database migrations and tenant isolation', () => {
     ).rejects.toThrow();
   });
 
+  it('refuses to add a member directly through set_membership_role (RT-0008)', async () => {
+    const outsider = (await db.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('c@example.com', 'x') RETURNING id")).rows[0]!.id;
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) =>
+        tx.query("SELECT set_membership_role($1, $2, $3, 'team_member')", [tokenHashA, orgA, outsider]),
+      ),
+    ).rejects.toThrow(/must accept an invitation/);
+    const rows = await db.query('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [orgA, outsider]);
+    expect(rows.rows).toHaveLength(0);
+  });
+
+  it('adds a member only after the invitee accepts the invitation', async () => {
+    await withTenantContext(db, { orgId: orgA }, (tx) =>
+      tx.query("SELECT invite_member($1, $2, $3, 'team_member')", [tokenHashA, orgA, userB]),
+    );
+    const pending = await db.query('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [orgA, userB]);
+    expect(pending.rows).toHaveLength(0);
+
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT accept_invitation($1, $2)', [tokenHashA, orgA])),
+    ).rejects.toThrow(/no pending invitation/);
+
+    await withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT accept_invitation($1, $2)', [tokenHashB, orgA]));
+    const joined = await db.query<{ role: string }>('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [orgA, userB]);
+    expect(joined.rows).toEqual([{ role: 'team_member' }]);
+  });
+
+  it('refuses an invitation from a non-admin or an owner invitation from an admin', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgB }, (tx) =>
+        tx.query("SELECT invite_member($1, $2, $3, 'team_member')", [tokenHashB, orgB, userA]),
+      ),
+    ).rejects.toThrow(/not authorized to invite/);
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_admin')", [orgA, userB]);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) =>
+        tx.query("SELECT invite_member($1, $2, $3, 'organization_owner')", [tokenHashB, orgA, userA]),
+      ),
+    ).rejects.toThrow(/only an organization owner can invite/);
+  });
+
   it('lets an organization owner change roles through set_membership_role', async () => {
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'team_member')", [orgA, userB]);
     await withTenantContext(db, { orgId: orgA }, (tx) =>
       tx.query("SELECT set_membership_role($1, $2, $3, 'team_leader')", [tokenHashA, orgA, userB]),
     );
@@ -177,6 +219,13 @@ describe('database migrations and tenant isolation', () => {
         tx.query("SELECT set_membership_role($1, $2, $3, 'team_member')", [tokenHashB, orgA, userA]),
       ),
     ).rejects.toThrow(/only an organization owner/);
+  });
+
+  it('refuses a superuser connection and accepts the runtime role (RT-0007)', async () => {
+    await expect(assertLeastPrivilegeConnection(db)).rejects.toThrow(/least-privilege/);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => assertLeastPrivilegeConnection(tx)),
+    ).resolves.toBeUndefined();
   });
 
   it('does not let the application role forge a session or read existing token hashes', async () => {

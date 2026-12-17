@@ -73,6 +73,34 @@ CREATE TABLE audit_log (
 
 CREATE INDEX audit_log_org_created_idx ON audit_log (org_id, created_at);
 
+-- A pending offer to join an organization. A user becomes a member only by
+-- accepting it (accept_invitation), so an admin cannot add someone without their
+-- consent (RT-0008). Accepted and expired rows are kept for the audit trail.
+CREATE TABLE invitations (
+  org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role IN (
+    'organization_owner',
+    'organization_admin',
+    'creative_manager',
+    'marketing_manager',
+    'team_leader',
+    'team_member',
+    'finance_manager',
+    'client_viewer'
+  )),
+  invited_by uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '7 days',
+  accepted_at timestamptz,
+  PRIMARY KEY (org_id, user_id)
+);
+
+ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
+CREATE POLICY invitations_tenant ON invitations
+  USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+
 ALTER TABLE memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
 CREATE POLICY memberships_select ON memberships FOR SELECT
@@ -124,6 +152,10 @@ BEGIN
   -- Only an owner may grant the owner role or change an existing owner. An admin
   -- cannot promote themselves or demote an owner.
   SELECT m.role INTO v_target_role FROM memberships m WHERE m.org_id = p_org AND m.user_id = p_user;
+  -- New members never join through this function. They join by accepting an invitation.
+  IF v_target_role IS NULL THEN
+    RAISE EXCEPTION 'user must accept an invitation before a role can be set' USING ERRCODE = '42501';
+  END IF;
   IF v_actor_role <> 'organization_owner'
      AND ('organization_owner' IN (p_role, v_target_role)) THEN
     RAISE EXCEPTION 'only an organization owner can change owner roles' USING ERRCODE = '42501';
@@ -140,8 +172,7 @@ BEGIN
   ) <= 1 THEN
     RAISE EXCEPTION 'cannot remove the last organization owner' USING ERRCODE = 'P0001';
   END IF;
-  INSERT INTO memberships (org_id, user_id, role) VALUES (p_org, p_user, p_role)
-  ON CONFLICT (org_id, user_id) DO UPDATE SET role = EXCLUDED.role;
+  UPDATE memberships SET role = p_role WHERE org_id = p_org AND user_id = p_user;
 END
 $$;
 
@@ -229,8 +260,85 @@ BEGIN
 END
 $$;
 
+-- Owners and admins offer membership. The invitee must accept it, so the offer
+-- is the only path to a new membership row.
+CREATE FUNCTION invite_member(p_token_hash text, p_org uuid, p_user uuid, p_role text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor uuid;
+  v_actor_role text;
+BEGIN
+  SELECT s.user_id INTO v_actor
+  FROM sessions s
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
+  SELECT m.role INTO v_actor_role FROM memberships m WHERE m.org_id = p_org AND m.user_id = v_actor;
+  IF v_actor_role IS NULL OR v_actor_role NOT IN ('organization_owner', 'organization_admin') THEN
+    RAISE EXCEPTION 'not authorized to invite members' USING ERRCODE = '42501';
+  END IF;
+  IF p_role = 'organization_owner' AND v_actor_role <> 'organization_owner' THEN
+    RAISE EXCEPTION 'only an organization owner can invite an owner' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = p_org AND m.user_id = p_user) THEN
+    RAISE EXCEPTION 'user is already a member' USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO invitations (org_id, user_id, role, invited_by) VALUES (p_org, p_user, p_role, v_actor)
+  ON CONFLICT (org_id, user_id) DO UPDATE SET
+    role = EXCLUDED.role,
+    invited_by = EXCLUDED.invited_by,
+    created_at = now(),
+    expires_at = now() + interval '7 days',
+    accepted_at = NULL;
+END
+$$;
+
+-- Lists the pending, unexpired invitations for the user behind a live session.
+CREATE FUNCTION auth_list_invitations(p_token_hash text)
+RETURNS TABLE (org_id uuid, role text, expires_at timestamptz)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT i.org_id, i.role, i.expires_at
+  FROM invitations i
+  JOIN sessions s ON s.user_id = i.user_id
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
+    AND i.accepted_at IS NULL AND i.expires_at > now();
+$$;
+
+-- Accepts the caller's own pending invitation to p_org and creates the membership.
+-- The caller is identified by the session token, so nobody can accept for another user.
+CREATE FUNCTION accept_invitation(p_token_hash text, p_org uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user uuid;
+  v_role text;
+BEGIN
+  SELECT s.user_id INTO v_user
+  FROM sessions s
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
+  UPDATE invitations SET accepted_at = now()
+  WHERE org_id = p_org AND user_id = v_user AND accepted_at IS NULL AND expires_at > now()
+  RETURNING role INTO v_role;
+  IF v_role IS NULL THEN
+    RAISE EXCEPTION 'no pending invitation to accept' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO memberships (org_id, user_id, role) VALUES (p_org, v_user, v_role);
+END
+$$;
+
 REVOKE EXECUTE ON FUNCTION audit_append(text, timestamptz, uuid, text, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION invite_member(text, uuid, uuid, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_list_invitations(text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION accept_invitation(text, uuid) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_lookup_user(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) FROM PUBLIC;
@@ -255,6 +363,9 @@ GRANT EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_list_memberships(text, timestamptz) TO episode_app;
 GRANT EXECUTE ON FUNCTION audit_append(text, timestamptz, uuid, text, text) TO episode_app;
+GRANT EXECUTE ON FUNCTION invite_member(text, uuid, uuid, text) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_list_invitations(text) TO episode_app;
+GRANT EXECUTE ON FUNCTION accept_invitation(text, uuid) TO episode_app;
 
 -- Login-only role. Only the auth service connects as episode_auth. It can look up
 -- a password hash and create a session, and nothing else.

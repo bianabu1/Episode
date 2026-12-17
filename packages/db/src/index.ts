@@ -66,3 +66,18 @@ export async function recordAudit(
     entry.target ?? null,
   ]);
 }
+
+// RESET ROLE returns to the login role, so a privileged login role would escape
+// row-level security entirely (RT-0007). Call this once at startup, on the
+// connection the runtime uses, and refuse to run when it is privileged.
+export async function assertLeastPrivilegeConnection(client: SqlClient): Promise<void> {
+  const { rows } = await client.query<{ rolsuper: boolean; rolbypassrls: boolean; user: string }>(
+    'SELECT rolsuper, rolbypassrls, current_user AS "user" FROM pg_roles WHERE rolname = current_user',
+  );
+  const role = rows[0];
+  if (!role || role.rolsuper || role.rolbypassrls) {
+    throw new Error(
+      `database role ${role?.user ?? 'unknown'} is superuser or bypasses RLS; connect with a least-privilege login role`,
+    );
+  }
+}
