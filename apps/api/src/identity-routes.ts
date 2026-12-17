@@ -14,6 +14,7 @@ import {
 } from '@episode/auth';
 import type { SqlClient } from '@episode/db';
 import { SESSION_COOKIE, createSessionGuard, readCookie } from './session-guard.ts';
+import { createFailureBudget } from './failure-budget.ts';
 
 // Strict schemas reject unknown keys, so clients cannot set server-owned fields
 // such as role, user ID or organization owner (mass assignment).
@@ -57,6 +58,8 @@ function loginRateKey(ip: string): string {
 
 export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, config: AppConfig): void {
   const requireSession = createSessionGuard(client);
+  // Per client key: at most 20 failed logins per hour, about 480 guesses a day across all accounts.
+  const loginFailures = createFailureBudget({ maxFailures: 20, windowMs: 60 * 60 * 1000 });
 
   // Rate limits apply per client IP to the credential endpoints. Login is keyed by IP
   // only, so one IP cannot spray guesses across many accounts. Per-account brute force
@@ -100,8 +103,13 @@ export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, 
       if (!parsed.success) {
         return sendError(reply, request, 400, 'validation_failed', 'Email or password is invalid.');
       }
+      const budgetKey = loginRateKey(request.ip);
+      if (loginFailures.isExhausted(budgetKey)) {
+        return sendError(reply, request, 429, 'rate_limited', 'Too many failed sign-in attempts. Try again later.');
+      }
       const session = await login(client, parsed.data.email, parsed.data.password, config.SESSION_TTL_HOURS);
       if (!session) {
+        loginFailures.recordFailure(budgetKey);
         // Same message for unknown email and wrong password (no account enumeration).
         return sendError(reply, request, 401, 'invalid_credentials', 'Email or password is incorrect.');
       }
