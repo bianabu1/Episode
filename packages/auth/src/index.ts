@@ -99,7 +99,7 @@ export async function login(
   now: Date = new Date(),
 ): Promise<{ token: string; userId: string } | null> {
   const result = await client.query<{ id: string; password_hash: string }>(
-    'SELECT id, password_hash FROM users WHERE email = $1',
+    'SELECT id, password_hash FROM auth_lookup_user($1)',
     [normalizeEmail(email)],
   );
   const user = result.rows[0];
@@ -120,10 +120,7 @@ export async function resolveSession(client: SqlClient, token: string, now: Date
 }
 
 export async function revokeSession(client: SqlClient, token: string, now: Date = new Date()): Promise<void> {
-  await client.query('UPDATE sessions SET revoked_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL', [
-    hashToken(token),
-    now.toISOString(),
-  ]);
+  await client.query('SELECT auth_revoke_session($1, $2)', [hashToken(token), now.toISOString()]);
 }
 
 export async function getMembership(client: SqlClient, orgId: string, userId: string): Promise<Membership | null> {

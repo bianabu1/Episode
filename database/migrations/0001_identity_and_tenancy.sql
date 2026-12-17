@@ -68,17 +68,84 @@ CREATE INDEX audit_log_org_created_idx ON audit_log (org_id, created_at);
 
 ALTER TABLE memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
-CREATE POLICY memberships_tenant ON memberships
+-- Reads: the active organization's rows plus the signed-in user's own rows.
+CREATE POLICY memberships_select ON memberships FOR SELECT
   USING (
     org_id = NULLIF(current_setting('app.org_id', true), '')::uuid
     OR user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
   );
+-- Writes never stay inside the caller's own row: they must stay in the active
+-- organization. Role changes also need an admin check, which set_membership_role
+-- performs, so the application role cannot write memberships directly.
+CREATE POLICY memberships_write ON memberships FOR ALL
+  USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid)
+  WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
 ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
 CREATE POLICY audit_log_tenant ON audit_log
   USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
+-- Changes a membership role or adds a member. Only an owner or admin of the
+-- organization may call it. The caller must run with orgId = p_org so the
+-- write satisfies the membership policy.
+CREATE FUNCTION set_membership_role(p_org uuid, p_user uuid, p_role text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM memberships m
+    WHERE m.org_id = p_org
+      AND m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+      AND m.role IN ('organization_owner', 'organization_admin')
+  ) THEN
+    RAISE EXCEPTION 'not authorized to change memberships' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO memberships (org_id, user_id, role) VALUES (p_org, p_user, p_role)
+  ON CONFLICT (org_id, user_id) DO UPDATE SET role = EXCLUDED.role;
+END
+$$;
+
+-- Login needs the password hash, but the application role must not read it
+-- directly. This returns the hash for one normalized email only.
+CREATE FUNCTION auth_lookup_user(p_email text)
+RETURNS TABLE (id uuid, password_hash text)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT u.id, u.password_hash FROM users u WHERE u.email = p_email;
+$$;
+
+-- Revokes one session by its token hash. The application role cannot update
+-- sessions directly, so it cannot revoke another user's session.
+CREATE FUNCTION auth_revoke_session(p_token_hash text, p_at timestamptz)
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  UPDATE sessions SET revoked_at = p_at WHERE token_hash = p_token_hash AND revoked_at IS NULL;
+$$;
+
+REVOKE EXECUTE ON FUNCTION set_membership_role(uuid, uuid, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_lookup_user(text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) FROM PUBLIC;
+
 GRANT USAGE ON SCHEMA public TO episode_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON organizations, users, memberships, sessions, audit_log TO episode_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON organizations TO episode_app;
+-- Users: signup inserts a row and reads back its id. No direct read of password_hash.
+GRANT INSERT ON users TO episode_app;
+GRANT SELECT (id) ON users TO episode_app;
+-- Sessions: create and resolve. Revocation goes through auth_revoke_session.
+GRANT SELECT, INSERT ON sessions TO episode_app;
+GRANT SELECT ON memberships TO episode_app;
+-- Audit entries are append-only for the application role.
+GRANT SELECT, INSERT ON audit_log TO episode_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO episode_app;
+GRANT EXECUTE ON FUNCTION set_membership_role(uuid, uuid, text) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_lookup_user(text) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) TO episode_app;

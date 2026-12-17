@@ -20,6 +20,7 @@
     "tokens:check": "node packages/design-tokens/src/cli.ts check",
     "plan:validate": "node scripts/validate-plan.mjs",
     "redteam:gate": "node packages/redteam-gate/src/cli.ts",
+    "license:check": "node packages/supply-chain-policy/src/cli.ts",
     "sbom": "npm sbom --sbom-format cyclonedx --omit=dev > sbom.cdx.json"
   },
   "devDependencies": {

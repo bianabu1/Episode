@@ -58,4 +58,50 @@ describe('database migrations and tenant isolation', () => {
       db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'superuser')", [orgA, userB]),
     ).rejects.toThrow();
   });
+
+  it('blocks a member from promoting themselves or joining another organization', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgB, userId: userB }, (tx) =>
+        tx.query("UPDATE memberships SET role = 'organization_owner' WHERE user_id = $1", [userB]),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      withTenantContext(db, { orgId: orgB, userId: userB }, (tx) =>
+        tx.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [orgA, userB]),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('lets an organization owner change roles through set_membership_role', async () => {
+    await withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+      tx.query("SELECT set_membership_role($1, $2, 'team_leader')", [orgA, userB]),
+    );
+    const rows = await db.query<{ role: string }>('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [orgA, userB]);
+    expect(rows.rows[0]?.role).toBe('team_leader');
+  });
+
+  it('refuses set_membership_role for a caller who is not an owner or admin', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgB, userId: userB }, (tx) =>
+        tx.query("SELECT set_membership_role($1, $2, 'organization_owner')", [orgB, userB]),
+      ),
+    ).rejects.toThrow(/not authorized/);
+  });
+
+  it('keeps audit entries append-only for the application role', async () => {
+    await recordAudit(db, { orgId: orgA, actorUserId: userA, action: 'member.invite' });
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query('DELETE FROM audit_log WHERE org_id = $1', [orgA])),
+    ).rejects.toThrow();
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query("UPDATE audit_log SET action = 'x' WHERE org_id = $1", [orgA])),
+    ).rejects.toThrow();
+  });
+
+  it('does not let the application role read password hashes or other sessions directly', async () => {
+    await expect(withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT password_hash FROM users'))).rejects.toThrow();
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query('UPDATE sessions SET revoked_at = now()')),
+    ).rejects.toThrow();
+  });
 });
