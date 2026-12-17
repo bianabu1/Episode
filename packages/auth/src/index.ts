@@ -62,11 +62,11 @@ export function normalizeEmail(email: string): string {
 
 export async function registerUser(client: SqlClient, email: string, password: string): Promise<string> {
   const hash = await hashPassword(password);
-  const result = await client.query<{ id: string }>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id', [
+  const result = await client.query<{ auth_register_user: string }>('SELECT auth_register_user($1, $2)', [
     normalizeEmail(email),
     hash,
   ]);
-  return result.rows[0]!.id;
+  return result.rows[0]!.auth_register_user;
 }
 
 // Opaque tokens: 32 random bytes to the client, SHA-256 hash stored. A database
@@ -107,28 +107,22 @@ export async function login(
   return { token, userId: user.id };
 }
 
-export async function resolveSession(client: SqlClient, token: string, now: Date = new Date()): Promise<string | null> {
-  const result = await client.query<{ user_id: string | null }>('SELECT auth_resolve_session($1, $2) AS user_id', [
+// The database clock decides expiry, so callers cannot pass an old timestamp (RT-0006).
+export async function resolveSession(client: SqlClient, token: string): Promise<string | null> {
+  const result = await client.query<{ user_id: string | null }>('SELECT auth_resolve_session($1) AS user_id', [
     hashToken(token),
-    now.toISOString(),
   ]);
   return result.rows[0]?.user_id ?? null;
 }
 
-export async function revokeSession(client: SqlClient, token: string, now: Date = new Date()): Promise<void> {
-  await client.query('SELECT auth_revoke_session($1, $2)', [hashToken(token), now.toISOString()]);
+export async function revokeSession(client: SqlClient, token: string): Promise<void> {
+  await client.query('SELECT auth_revoke_session($1)', [hashToken(token)]);
 }
 
-export async function getMembership(
-  client: SqlClient,
-  token: string,
-  orgId: string,
-  now: Date = new Date(),
-): Promise<Membership | null> {
-  const result = await client.query<{ org_id: string; role: string }>(
-    'SELECT org_id, role FROM auth_list_memberships($1, $2)',
-    [hashToken(token), now.toISOString()],
-  );
+export async function getMembership(client: SqlClient, token: string, orgId: string): Promise<Membership | null> {
+  const result = await client.query<{ org_id: string; role: string }>('SELECT org_id, role FROM auth_list_memberships($1)', [
+    hashToken(token),
+  ]);
   const row = result.rows.find((r) => r.org_id === orgId);
   if (!row || !isOrgRole(row.role)) {
     return null;

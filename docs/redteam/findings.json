@@ -115,8 +115,12 @@
       "proposed_fix": "Connect the runtime as a non-owner login role that is a member of episode_app only, and do not expose RESET ROLE in application code. Guard added in assertLeastPrivilegeConnection (checks session_user), but it is not yet called from any runtime path.",
       "required_tests": ["EP-0204: role setup check against real Postgres", "Wire assertLeastPrivilegeConnection into API startup, then retest"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
-      "exception": null,
+      "status": "accepted_exception",
+      "exception": {
+        "approver": "bburish",
+        "reason": "Owner decision B (ADR 0018): accepted until EP-0204 provides DATABASE_URL. The runtime role split and the least-privilege guard are in place, but PGlite connects as a superuser, so assertLeastPrivilegeConnection cannot be wired into withTenantContext yet. Must be verified on real Postgres and wired into API startup before expiry.",
+        "expires": "2027-02-15"
+      },
       "retest": { "passed": false, "by": "security-review (independent retest at 2867449: guard unwired, PGlite superuser refused)", "date": "2026-12-17" }
     },
     {

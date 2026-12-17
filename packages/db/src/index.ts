@@ -59,7 +59,7 @@ export async function recordAudit(
   client: SqlClient,
   entry: { tokenHash: string; orgId: string; action: string; target?: string },
 ): Promise<void> {
-  await client.query('SELECT audit_append($1, now(), $2, $3, $4)', [
+  await client.query('SELECT audit_append($1, $2, $3, $4)', [
     entry.tokenHash,
     entry.orgId,
     entry.action,
@@ -74,10 +74,10 @@ export async function assertLeastPrivilegeConnection(client: SqlClient): Promise
   const { rows } = await client.query<{ rolsuper: boolean; rolbypassrls: boolean; user: string }>(
     'SELECT rolsuper, rolbypassrls, session_user AS "user" FROM pg_roles WHERE rolname = session_user',
   );
-  const role = rows[0];
-  if (!role || role.rolsuper || role.rolbypassrls) {
+  const role = rows[0]!;
+  if (role.rolsuper || role.rolbypassrls) {
     throw new Error(
-      `database role ${role?.user ?? 'unknown'} is superuser or bypasses RLS; connect with a least-privilege login role`,
+      `database role ${role.user} is superuser or bypasses RLS; connect with a least-privilege login role`,
     );
   }
 }

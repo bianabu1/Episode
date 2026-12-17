@@ -15,7 +15,7 @@ import {
 
 const PASSWORD = 'correct horse battery staple';
 const TTL_HOURS = 12;
-const NOW = new Date('2026-01-01T00:00:00Z');
+const NOW = new Date();
 
 describe('password hashing', () => {
   it('verifies the right password and rejects a wrong one', async () => {
@@ -69,21 +69,21 @@ describe('sessions and membership', () => {
 
   it('resolves a live session and rejects an expired one', async () => {
     const token = await createSession(db, userId, TTL_HOURS, NOW);
-    expect(await resolveSession(db, token, new Date(NOW.getTime() + 60_000))).toBe(userId);
-    const afterExpiry = new Date(NOW.getTime() + (TTL_HOURS + 1) * 60 * 60 * 1000);
-    expect(await resolveSession(db, token, afterExpiry)).toBeNull();
+    expect(await resolveSession(db, token)).toBe(userId);
+    await db.query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id = $1", [userId]);
+    expect(await resolveSession(db, token)).toBeNull();
   });
 
   it('rejects a revoked session immediately', async () => {
     const token = await createSession(db, userId, TTL_HOURS, NOW);
-    await revokeSession(db, token, NOW);
-    expect(await resolveSession(db, token, NOW)).toBeNull();
+    await revokeSession(db, token);
+    expect(await resolveSession(db, token)).toBeNull();
   });
 
   it('returns the membership role for the organization, and null outside it', async () => {
     const token = await createSession(db, userId, TTL_HOURS, NOW);
-    expect(await getMembership(db, token, orgId, NOW)).toEqual({ organizationId: orgId, role: 'organization_admin' });
+    expect(await getMembership(db, token, orgId)).toEqual({ organizationId: orgId, role: 'organization_admin' });
     const otherOrg = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('other', 'Other') RETURNING id")).rows[0]!.id;
-    expect(await getMembership(db, token, otherOrg, NOW)).toBeNull();
+    expect(await getMembership(db, token, otherOrg)).toBeNull();
   });
 });

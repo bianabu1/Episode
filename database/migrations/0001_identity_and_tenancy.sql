@@ -118,12 +118,13 @@ ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
 CREATE POLICY audit_log_tenant ON audit_log
   USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
--- Organizations can be listed and created by the application role. Updates and
--- deletes are limited to the active organization so one tenant cannot rename or
--- remove another.
+-- The application role sees only the active organization, so one tenant cannot
+-- read another's name or slug (RT-0009). Creating organizations is open, and
+-- updates and deletes are limited to the active organization by grants.
 ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
-CREATE POLICY organizations_select ON organizations FOR SELECT USING (true);
+CREATE POLICY organizations_select ON organizations FOR SELECT
+  USING (id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 CREATE POLICY organizations_insert ON organizations FOR INSERT WITH CHECK (true);
 
 -- Changes a membership role or adds a member. The acting user is identified by a
@@ -187,15 +188,27 @@ AS $$
   SELECT u.id, u.password_hash FROM users u WHERE u.email = p_email;
 $$;
 
+-- Creates a user row. Signup goes through this function so episode_app never gets
+-- INSERT on users or the ability to read back ids. Returns the new user id.
+CREATE FUNCTION auth_register_user(p_email text, p_password_hash text)
+RETURNS uuid
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  INSERT INTO users (email, password_hash) VALUES (p_email, p_password_hash) RETURNING id;
+$$;
+
 -- Revokes one session by its token hash. The application role cannot update
--- sessions directly, so it cannot revoke another user's session.
-CREATE FUNCTION auth_revoke_session(p_token_hash text, p_at timestamptz)
+-- sessions directly, so it cannot revoke another user's session. The clock is
+-- the database's, so a caller cannot pass an old timestamp (RT-0006).
+CREATE FUNCTION auth_revoke_session(p_token_hash text)
 RETURNS void
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  UPDATE sessions SET revoked_at = p_at WHERE token_hash = p_token_hash AND revoked_at IS NULL;
+  UPDATE sessions SET revoked_at = now() WHERE token_hash = p_token_hash AND revoked_at IS NULL;
 $$;
 
 -- Creates a session row. The application role has no direct INSERT on sessions,
@@ -210,21 +223,21 @@ AS $$
 $$;
 
 -- Returns the user id for a live session, or NULL when the session is unknown,
--- revoked, or expired.
-CREATE FUNCTION auth_resolve_session(p_token_hash text, p_now timestamptz)
+-- revoked, or expired. Uses the database clock (RT-0006).
+CREATE FUNCTION auth_resolve_session(p_token_hash text)
 RETURNS uuid
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = public
 AS $$
   SELECT s.user_id FROM sessions s
-  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > p_now
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
   LIMIT 1;
 $$;
 
 -- Lists the memberships of the user behind a live session token. Token-bound,
 -- so a caller cannot enumerate another user's memberships by forging a GUC.
-CREATE FUNCTION auth_list_memberships(p_token_hash text, p_now timestamptz)
+CREATE FUNCTION auth_list_memberships(p_token_hash text)
 RETURNS TABLE (org_id uuid, role text)
 LANGUAGE sql
 SECURITY DEFINER
@@ -233,13 +246,13 @@ AS $$
   SELECT m.org_id, m.role
   FROM memberships m
   JOIN sessions s ON s.user_id = m.user_id
-  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > p_now;
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
 $$;
 
 -- Appends an audit entry for the live session's user. The actor comes from the
 -- token and the write requires membership in p_org, so a forged app.org_id
 -- cannot write into another tenant's log or attribute entries to another user.
-CREATE FUNCTION audit_append(p_token_hash text, p_now timestamptz, p_org uuid, p_action text, p_target text)
+CREATE FUNCTION audit_append(p_token_hash text, p_org uuid, p_action text, p_target text)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -251,7 +264,7 @@ BEGIN
   SELECT s.user_id INTO v_actor
   FROM sessions s
   JOIN memberships m ON m.user_id = s.user_id AND m.org_id = p_org
-  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > p_now
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
   LIMIT 1;
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not authorized to write audit entries' USING ERRCODE = '42501';
@@ -334,24 +347,24 @@ BEGIN
 END
 $$;
 
-REVOKE EXECUTE ON FUNCTION audit_append(text, timestamptz, uuid, text, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION audit_append(text, uuid, text, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION invite_member(text, uuid, uuid, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_list_invitations(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION accept_invitation(text, uuid) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_lookup_user(text) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_register_user(text, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_revoke_session(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION auth_list_memberships(text, timestamptz) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_resolve_session(text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_list_memberships(text) FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA public TO episode_app;
 -- No UPDATE or DELETE: org_id is caller-controlled, so the runtime role must not
 -- change or remove organizations it does not own (RT-0004 retest).
 GRANT SELECT, INSERT ON organizations TO episode_app;
--- Users: signup inserts a row and reads back its id. No direct read of password_hash.
-GRANT INSERT ON users TO episode_app;
-GRANT SELECT (id) ON users TO episode_app;
+-- Users have no direct grants for episode_app. Signup goes through auth_register_user
+-- so ids cannot be listed (RT-0005), and password_hash is never readable.
 -- Sessions have no direct grants. Resolution, revocation, and membership listing
 -- go through SECURITY DEFINER functions so token hashes are never readable.
 -- Memberships have no direct grants either: reads go through auth_list_memberships
@@ -359,16 +372,17 @@ GRANT SELECT (id) ON users TO episode_app;
 -- Audit log has no direct grants: entries are written through audit_append.
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO episode_app;
 GRANT EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) TO episode_app;
-GRANT EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) TO episode_app;
-GRANT EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) TO episode_app;
-GRANT EXECUTE ON FUNCTION auth_list_memberships(text, timestamptz) TO episode_app;
-GRANT EXECUTE ON FUNCTION audit_append(text, timestamptz, uuid, text, text) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_revoke_session(text) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_resolve_session(text) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_list_memberships(text) TO episode_app;
+GRANT EXECUTE ON FUNCTION audit_append(text, uuid, text, text) TO episode_app;
 GRANT EXECUTE ON FUNCTION invite_member(text, uuid, uuid, text) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_list_invitations(text) TO episode_app;
 GRANT EXECUTE ON FUNCTION accept_invitation(text, uuid) TO episode_app;
 
 -- Login-only role. Only the auth service connects as episode_auth. It can look up
--- a password hash and create a session, and nothing else.
+-- a password hash, register a user, and create a session, and nothing else.
 GRANT USAGE ON SCHEMA public TO episode_auth;
 GRANT EXECUTE ON FUNCTION auth_lookup_user(text) TO episode_auth;
+GRANT EXECUTE ON FUNCTION auth_register_user(text, text) TO episode_auth;
 GRANT EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) TO episode_auth;

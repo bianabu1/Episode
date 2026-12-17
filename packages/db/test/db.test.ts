@@ -261,13 +261,38 @@ describe('database migrations and tenant isolation', () => {
 
   it('lists memberships for the user behind a live token, and nothing for a forged org context', async () => {
     const rows = await withTenantContext(db, { orgId: orgB }, async (tx) =>
-      (await tx.query<{ org_id: string }>('SELECT org_id FROM auth_list_memberships($1, now())', [tokenHashA])).rows,
+      (await tx.query<{ org_id: string }>('SELECT org_id FROM auth_list_memberships($1)', [tokenHashA])).rows,
     );
     expect(rows.map((r) => r.org_id)).toEqual([orgA]);
     await db.query("UPDATE sessions SET revoked_at = now() WHERE token_hash = $1", [tokenHashA]);
     const revoked = await withTenantContext(db, { orgId: orgA }, (tx) =>
-      tx.query('SELECT org_id FROM auth_list_memberships($1, now())', [tokenHashA]),
+      tx.query('SELECT org_id FROM auth_list_memberships($1)', [tokenHashA]),
     );
     expect(revoked.rows).toHaveLength(0);
+  });
+
+  it('takes the expiry clock from the database, so a caller cannot pass an old timestamp (RT-0006)', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query("SELECT auth_list_memberships($1, '2020-01-01')", [tokenHashA])),
+    ).rejects.toThrow(/function .* does not exist/);
+  });
+
+  it('does not let the application role list or insert users directly (RT-0005)', async () => {
+    await expect(withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT id FROM users'))).rejects.toThrow(/permission denied/);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query("INSERT INTO users (email, password_hash) VALUES ('d@example.com', 'x')")),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it('hides other organizations from the application role unless they are the active one (RT-0009)', async () => {
+    const rows = await withTenantContext(db, { orgId: orgA }, (tx) =>
+      tx.query<{ name: string }>('SELECT name FROM organizations'),
+    );
+    expect(rows.rows).toEqual([{ name: 'A' }]);
+  });
+
+  it('shows no organizations when the transaction has no org context (RT-0009)', async () => {
+    const rows = await withTenantContext(db, {}, (tx) => tx.query('SELECT name FROM organizations'));
+    expect(rows.rows).toHaveLength(0);
   });
 });
