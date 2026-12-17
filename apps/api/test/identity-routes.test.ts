@@ -4,6 +4,7 @@ import { migrate } from '@episode/db';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/server.ts';
+import { loginRateKey } from '../src/identity-routes.ts';
 
 const PASSWORD = 'correct horse battery staple';
 
@@ -11,6 +12,20 @@ function cookieFrom(setCookie: string | string[] | undefined): string {
   const header = Array.isArray(setCookie) ? setCookie[0]! : setCookie!;
   return header.split(';')[0]!;
 }
+
+describe('loginRateKey', () => {
+  it('keys IPv4 and IPv4-mapped addresses unchanged', () => {
+    expect(loginRateKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(loginRateKey('::ffff:203.0.113.7')).toBe('::ffff:203.0.113.7');
+  });
+
+  it('uses the /64 prefix even when :: falls inside it', () => {
+    // Host bits must not change the key, or one /64 gets many buckets.
+    expect(loginRateKey('2001:db8::a:b:c:d')).toBe('2001:0db8:0000:0000');
+    expect(loginRateKey('2001:DB8:0:0:ffff::1')).toBe('2001:0db8:0000:0000');
+    expect(loginRateKey('2001:db8:0:1::5')).toBe('2001:0db8:0000:0001');
+  });
+});
 
 describe('identity routes', () => {
   let db: PGlite;
@@ -89,6 +104,21 @@ describe('identity routes', () => {
     }
     expect(statuses).toContain(429);
     expect(statuses[0]).toBe(401);
+  }, 60_000);
+
+  it('does not let concurrent bursts from one IP exceed the failure budget', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        app.inject({
+          method: 'POST',
+          url: '/auth/login',
+          payload: { email: `burst${i}@example.com`, password: 'wrong password value' },
+        }),
+      ),
+    );
+    const unauthorized = responses.filter((r) => r.statusCode === 401).length;
+    expect(unauthorized).toBeLessThanOrEqual(20);
+    expect(responses.some((r) => r.statusCode === 429)).toBe(true);
   }, 60_000);
 
   it('rejects a protected route without a session', async () => {

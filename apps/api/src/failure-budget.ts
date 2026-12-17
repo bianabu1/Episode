@@ -1,9 +1,11 @@
-// Counts failed logins per client key in a rolling window. It bounds how many guesses
-// one client can make across all accounts, which stops password spraying.
+// Limits attempts per client key in a rolling window. Each attempt is reserved before
+// the password is checked, so a burst cannot overshoot the budget. A successful login
+// releases its reservation. When the key table is full, unknown keys are refused, so
+// an attacker cannot evict tracked clients by flooding the table.
 // State is in memory, so each process keeps its own budget.
 export interface FailureBudget {
-  isExhausted(key: string, now?: number): boolean;
-  recordFailure(key: string, now?: number): void;
+  tryAcquire(key: string, now?: number): boolean;
+  release(key: string): void;
 }
 
 export function createFailureBudget(options: { maxFailures: number; windowMs: number; maxKeys?: number }): FailureBudget {
@@ -17,21 +19,25 @@ export function createFailureBudget(options: { maxFailures: number; windowMs: nu
   }
 
   return {
-    isExhausted(key, now = Date.now()) {
-      const entry = entries.get(key);
-      if (!entry || now - entry.windowStart >= options.windowMs) return false;
-      return entry.count >= options.maxFailures;
-    },
-    recordFailure(key, now = Date.now()) {
+    tryAcquire(key, now = Date.now()) {
       let entry = entries.get(key);
-      if (!entry || now - entry.windowStart >= options.windowMs) {
-        if (!entry && entries.size >= maxKeys) prune(now);
-        // Refuse to track new keys once full, so the map cannot grow without bound.
-        if (!entry && entries.size >= maxKeys) return;
+      if (entry && now - entry.windowStart >= options.windowMs) {
+        entries.delete(key);
+        entry = undefined;
+      }
+      if (!entry) {
+        if (entries.size >= maxKeys) prune(now);
+        if (entries.size >= maxKeys) return false;
         entry = { count: 0, windowStart: now };
         entries.set(key, entry);
       }
+      if (entry.count >= options.maxFailures) return false;
       entry.count += 1;
+      return true;
+    },
+    release(key) {
+      const entry = entries.get(key);
+      if (entry && entry.count > 0) entry.count -= 1;
     },
   };
 }

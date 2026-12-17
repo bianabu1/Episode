@@ -37,9 +37,9 @@ Issued by `POST /auth/login`:
 - A caller cannot learn whether an organization exists unless they are a member. Non-member, missing, and malformed IDs return the same 404 `error.code` and `error.message`.
 - Login failures for unknown email and wrong password return the same status, code, and message.
 - Register returns the same 202 body whether or not the email already has an account.
-- Register allows 30 requests per minute per client IP. Login allows 60 requests per minute per client IP. IPv6 clients are limited per /64. Excess requests return 429.
-- Failed logins from one client are capped at 20 per hour across all accounts, which blocks password spraying. Once exhausted, login returns 429 `rate_limited` until the window passes.
-- Each email is also locked for 15 minutes after 10 failures within a 15-minute window. A locked email returns 401 `invalid_credentials`, the same as a wrong password.
+- Login allows 60 requests per minute per client IP. IPv6 clients are limited per /64 (the first four groups after expanding `::`). Excess requests return 429.
+- Failed logins from one client are capped at 20 per hour across all accounts, which blocks password spraying. Each attempt is reserved before the password is checked, so a concurrent burst cannot exceed the cap. A successful login refunds its reservation. Once exhausted, login returns 429 `rate_limited` until the window passes. If the tracking table is full, new clients are refused rather than untracked.
+- Each email is locked for 15 minutes after 10 failures within a 15-minute window. Each attempt is counted before the password is checked. A locked email returns 401 `invalid_credentials`, the same as a wrong password.
 - Limits are kept in memory, so each API process enforces its own budget. Behind a proxy, set `trustProxy` to the proxy address so the client IP is correct.
 - Clients cannot set privileged attributes (such as roles) through registration or organization creation.
 

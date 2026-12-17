@@ -15,9 +15,10 @@ A per-account lock (10 failures per 15 minutes, in `login_lockouts`) stops guess
 
 ## Decision
 
-- Login is limited to 60 requests per minute per client key. The key is the IPv4 address, or the IPv6 /64 prefix.
-- Failed logins are capped at 20 per hour per client key across all accounts. Once exhausted, login returns 429 `rate_limited`. This allows about 480 guesses per day per client.
-- Each email is locked for 15 minutes after 10 failures within a rolling 15-minute window. Lock state is kept in the database.
+- Login is limited to 60 requests per minute per client key. The key is the IPv4 address, or the IPv6 /64 prefix. The IPv6 prefix is taken after expanding `::`, so host bits never create extra buckets.
+- Failed logins are capped at 20 per hour per client key across all accounts. Each attempt is reserved before the password is checked, which stops concurrent bursts from overshooting. A successful login refunds its reservation. Once exhausted, login returns 429 `rate_limited`. This allows about 480 guesses per day per client.
+- When the failure-budget table is full, unknown clients are refused. Flooding the table therefore cannot reset other clients' budgets. Expired keys are pruned first.
+- Each email is locked for 15 minutes after 10 failures within a rolling 15-minute window. Each attempt is counted in the database before the password is checked, using a row lock, so concurrent guesses are serialized. Lock state is kept in the database.
 - Both the request limiter and the failure budget are in memory, so each API process enforces its own budget.
 
 ## Consequences

@@ -52,8 +52,19 @@ function sessionCookie(token: string, maxAgeSeconds: number, config: AppConfig):
 // Registers identity endpoints. Every database call goes through the auth
 // package, which resolves identity from the session token inside the database.
 // An IPv6 client controls a whole /64 of addresses, so its rate limit applies per /64.
-function loginRateKey(ip: string): string {
-  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+// Expands "::" so the first four groups are always the /64 prefix.
+export function loginRateKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  if (ip.includes('.')) return ip;
+  const [head, tail = ''] = ip.split('::');
+  const headGroups = head ? head.split(':') : [];
+  const tailGroups = tail ? tail.split(':') : [];
+  const missing = 8 - headGroups.length - tailGroups.length;
+  const groups = [...headGroups, ...Array<string>(Math.max(missing, 0)).fill('0'), ...tailGroups];
+  return groups
+    .slice(0, 4)
+    .map((group) => group.padStart(4, '0').toLowerCase())
+    .join(':');
 }
 
 export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, config: AppConfig): void {
@@ -104,15 +115,16 @@ export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, 
         return sendError(reply, request, 400, 'validation_failed', 'Email or password is invalid.');
       }
       const budgetKey = loginRateKey(request.ip);
-      if (loginFailures.isExhausted(budgetKey)) {
+      // The attempt is reserved before the password check, so concurrent requests cannot overshoot the budget.
+      if (!loginFailures.tryAcquire(budgetKey)) {
         return sendError(reply, request, 429, 'rate_limited', 'Too many failed sign-in attempts. Try again later.');
       }
       const session = await login(client, parsed.data.email, parsed.data.password, config.SESSION_TTL_HOURS);
       if (!session) {
-        loginFailures.recordFailure(budgetKey);
-        // Same message for unknown email and wrong password (no account enumeration).
+        // Same message for unknown email, locked account and wrong password (no account enumeration).
         return sendError(reply, request, 401, 'invalid_credentials', 'Email or password is incorrect.');
       }
+      loginFailures.release(budgetKey);
       reply.header('set-cookie', sessionCookie(session.token, config.SESSION_TTL_HOURS * 60 * 60, config));
       return reply.code(200).send({ userId: session.userId });
     });

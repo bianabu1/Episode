@@ -4,34 +4,45 @@ import { createFailureBudget } from '../src/failure-budget.ts';
 describe('createFailureBudget', () => {
   const windowMs = 60_000;
 
-  it('exhausts a key after maxFailures and not before', () => {
+  it('allows exactly maxFailures reservations, then refuses', () => {
     const budget = createFailureBudget({ maxFailures: 3, windowMs });
-    budget.recordFailure('a', 0);
-    budget.recordFailure('a', 0);
-    expect(budget.isExhausted('a', 0)).toBe(false);
-    budget.recordFailure('a', 0);
-    expect(budget.isExhausted('a', 0)).toBe(true);
+    expect([0, 1, 2].map(() => budget.tryAcquire('a', 0))).toEqual([true, true, true]);
+    expect(budget.tryAcquire('a', 0)).toBe(false);
+  });
+
+  it('refunds a reservation released after a successful login', () => {
+    const budget = createFailureBudget({ maxFailures: 1, windowMs });
+    expect(budget.tryAcquire('a', 0)).toBe(true);
+    budget.release('a');
+    expect(budget.tryAcquire('a', 0)).toBe(true);
   });
 
   it('isolates keys so one client cannot exhaust another', () => {
     const budget = createFailureBudget({ maxFailures: 1, windowMs });
-    budget.recordFailure('a', 0);
-    expect(budget.isExhausted('a', 0)).toBe(true);
-    expect(budget.isExhausted('b', 0)).toBe(false);
+    expect(budget.tryAcquire('a', 0)).toBe(true);
+    expect(budget.tryAcquire('a', 0)).toBe(false);
+    expect(budget.tryAcquire('b', 0)).toBe(true);
   });
 
   it('resets once the rolling window has passed', () => {
     const budget = createFailureBudget({ maxFailures: 1, windowMs });
-    budget.recordFailure('a', 0);
-    expect(budget.isExhausted('a', windowMs - 1)).toBe(true);
-    expect(budget.isExhausted('a', windowMs)).toBe(false);
+    expect(budget.tryAcquire('a', 0)).toBe(true);
+    expect(budget.tryAcquire('a', windowMs - 1)).toBe(false);
+    expect(budget.tryAcquire('a', windowMs)).toBe(true);
   });
 
-  it('stops tracking new keys when full instead of growing without bound', () => {
+  it('fails closed for new keys when the table is full of live keys', () => {
     const budget = createFailureBudget({ maxFailures: 1, windowMs, maxKeys: 2 });
-    budget.recordFailure('a', 0);
-    budget.recordFailure('b', 0);
-    budget.recordFailure('c', 0);
-    expect(budget.isExhausted('c', 0)).toBe(false);
+    expect(budget.tryAcquire('a', 0)).toBe(true);
+    expect(budget.tryAcquire('b', 0)).toBe(true);
+    expect(budget.tryAcquire('c', 0)).toBe(false);
+    // Tracked keys keep their budget, so flooding the table cannot reset them.
+    expect(budget.tryAcquire('a', 0)).toBe(false);
+  });
+
+  it('frees space from expired keys before refusing a new key', () => {
+    const budget = createFailureBudget({ maxFailures: 1, windowMs, maxKeys: 1 });
+    expect(budget.tryAcquire('a', 0)).toBe(true);
+    expect(budget.tryAcquire('b', windowMs)).toBe(true);
   });
 });
