@@ -27,3 +27,5 @@ A per-account lock (10 failures per 15 minutes, in `login_lockouts`) stops guess
 - A lockout can be renewed by an attacker, which is an accepted denial-of-service tradeoff.
 - Clients that rotate IPs outside one /64 are not bounded by this layer. A global throttle or CAPTCHA would be needed for that case, and it is deferred.
 - In a multi-replica deployment, limits apply per replica. A shared store such as Redis would be required for a global cap.
+- The request limiter's LRU size (50,000 keys) is set at plugin registration, because `@fastify/rate-limit` ignores it on route config.
+- `trustProxy` is unset, so `request.ip` is the socket address. Behind a reverse proxy, all clients share one budget until `trustProxy` is set to a known hop count. This is an availability issue, not a bypass.
