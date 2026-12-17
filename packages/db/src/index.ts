@@ -57,13 +57,14 @@ export async function withTenantContext<T>(
 // token inside the database, so callers cannot attribute entries to another user.
 export async function recordAudit(
   client: SqlClient,
-  entry: { tokenHash: string; orgId: string; action: string; target?: string },
+  entry: { tokenHash: string; orgId: string; action: string; target?: string; correlationId?: string },
 ): Promise<void> {
-  await client.query('SELECT audit_append($1, $2, $3, $4)', [
+  await client.query('SELECT audit_append($1, $2, $3, $4, $5)', [
     entry.tokenHash,
     entry.orgId,
     entry.action,
     entry.target ?? null,
+    entry.correlationId ?? null,
   ]);
 }
 

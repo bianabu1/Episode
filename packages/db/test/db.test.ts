@@ -189,6 +189,27 @@ describe('database migrations and tenant isolation', () => {
     ).rejects.toThrow();
   });
 
+  it('refuses UPDATE, DELETE and TRUNCATE on audit entries even for the table owner (EP-0207)', async () => {
+    await withTenantContext(db, { orgId: orgA }, (tx) => recordAudit(tx, { tokenHash: tokenHashA, orgId: orgA, action: 'member.invite' }));
+    await expect(db.query("UPDATE audit_log SET action = 'x'")).rejects.toThrow(/append-only/);
+    await expect(db.query('DELETE FROM audit_log')).rejects.toThrow(/append-only/);
+    await expect(db.query('TRUNCATE audit_log')).rejects.toThrow(/append-only/);
+    const rows = await db.query<{ action: string }>('SELECT action FROM audit_log');
+    expect(rows.rows).toEqual([{ action: 'member.invite' }]);
+  });
+
+  it('stores the supplied correlation id, or generates one when none is given (EP-0207)', async () => {
+    const correlationId = '6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b';
+    await withTenantContext(db, { orgId: orgA }, (tx) =>
+      recordAudit(tx, { tokenHash: tokenHashA, orgId: orgA, action: 'member.invite', correlationId }),
+    );
+    await withTenantContext(db, { orgId: orgA }, (tx) => recordAudit(tx, { tokenHash: tokenHashA, orgId: orgA, action: 'member.invite' }));
+    const rows = await db.query<{ correlation_id: string }>('SELECT correlation_id FROM audit_log ORDER BY id');
+    expect(rows.rows[0]!.correlation_id).toBe(correlationId);
+    expect(rows.rows[1]!.correlation_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(rows.rows[1]!.correlation_id).not.toBe(correlationId);
+  });
+
   it('does not let the application role read password hashes or modify sessions directly', async () => {
     await expect(withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT password_hash FROM users'))).rejects.toThrow();
     await expect(
@@ -408,6 +429,134 @@ describe('database migrations and tenant isolation', () => {
           return tx.query('SELECT grant_client_access($1, $2, $3, $4, now() + interval \'30 days\')', [fakeToken, orgA, userC, 'shadow']);
         }),
       ).rejects.toThrow(/not authorized to grant client access/);
+    });
+  });
+
+  describe('platform administration (EP-0206)', () => {
+    const platformQuery = <T extends object>(sql: string, params: unknown[]) =>
+      withTenantContext(db, {}, (tx) => tx.query<T>(sql, params));
+    const grantSupport = (identityId: string, expiresSql = "now() + interval '24 hours'") =>
+      withTenantContext(db, {}, (tx) =>
+        tx.query<{ id: string }>(`SELECT customer_grant_support_access($1, $2, $3, 'Ticket 123', ${expiresSql}) AS id`, [tokenHashA, orgA, identityId]),
+      );
+    const identity = async (email: string, role: string): Promise<string> =>
+      (await db.query<{ id: string }>('INSERT INTO platform_identities (email, role) VALUES ($1, $2) RETURNING id', [email, role])).rows[0]!.id;
+    const platformSession = async (identityId: string, reauthSql = 'now()'): Promise<string> => {
+      const hash = randomBytes(32).toString('hex');
+      await db.query(
+        `INSERT INTO platform_sessions (token_hash, identity_id, expires_at, reauthenticated_at) VALUES ($1, $2, now() + interval '4 hours', ${reauthSql})`,
+        [hash, identityId],
+      );
+      return hash;
+    };
+
+    let supportId: string;
+    let agentId: string;
+    let ownerId: string;
+    let supportToken: string;
+    let ownerToken: string;
+
+    beforeEach(async () => {
+      supportId = await identity('support@episode.test', 'platform_support');
+      agentId = await identity('agent@episode.test', 'platform_agent');
+      ownerId = await identity('owner@episode.test', 'platform_owner');
+      supportToken = await platformSession(supportId);
+      ownerToken = await platformSession(ownerId);
+    });
+
+    it('does not resolve a customer token as a platform session', async () => {
+      const rows = await platformQuery('SELECT actor_id FROM platform_resolve_session($1)', [tokenHashA]);
+      expect(rows.rows).toHaveLength(0);
+      const owner = await db.query<{ customer_owner_user: string | null }>('SELECT customer_owner_user($1, $2)', [supportToken, orgA]);
+      expect(owner.rows[0]!.customer_owner_user).toBeNull();
+    });
+
+    it('denies tenant reads to support staff with no grant', async () => {
+      await expect(platformQuery('SELECT * FROM platform_view_organization($1, $2)', [supportToken, orgA])).rejects.toThrow(
+        /no active support access/,
+      );
+    });
+
+    it('lets support staff read a tenant under a customer grant, and audits the read', async () => {
+      await grantSupport(supportId);
+      const rows = await platformQuery<{ slug: string }>('SELECT * FROM platform_view_organization($1, $2)', [supportToken, orgA]);
+      expect(rows.rows).toEqual([expect.objectContaining({ slug: 'org-a' })]);
+      const audit = await db.query<{ action: string }>("SELECT action FROM platform_audit_log WHERE action = 'tenant.read'");
+      expect(audit.rows).toHaveLength(1);
+    });
+
+    it('ends support access at expiry and at once on customer revoke', async () => {
+      const grant = (await grantSupport(supportId, "now() + interval '1 hour'")).rows[0]!.id;
+      await db.query("UPDATE support_access_grants SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 minute' WHERE id = $1", [grant]);
+      await expect(platformQuery('SELECT * FROM platform_view_organization($1, $2)', [supportToken, orgA])).rejects.toThrow(/no active support access/);
+
+      const second = (await grantSupport(supportId)).rows[0]!.id;
+      await withTenantContext(db, {}, (tx) => tx.query('SELECT customer_revoke_support_access($1, $2, $3)', [tokenHashA, orgA, second]));
+      await expect(platformQuery('SELECT * FROM platform_view_organization($1, $2)', [supportToken, orgA])).rejects.toThrow(/no active support access/);
+    });
+
+    it('refuses tenant access for agent, finance and engineering roles', async () => {
+      const finance = await identity('finance@episode.test', 'platform_finance');
+      const engineering = await identity('eng@episode.test', 'platform_engineering');
+      for (const id of [agentId, finance, engineering]) {
+        await expect(grantSupport(id)).rejects.toThrow(/cannot receive tenant support access/);
+      }
+    });
+
+    it('refuses a grant from anyone who is not the organization owner', async () => {
+      await expect(
+        withTenantContext(db, {}, (tx) =>
+          tx.query("SELECT customer_grant_support_access($1, $2, $3, 'Ticket', now() + interval '1 hour')", [tokenHashB, orgA, supportId]),
+        ),
+      ).rejects.toThrow(/only the organization owner/);
+    });
+
+    it('limits customer support grants to 72 hours', async () => {
+      await expect(grantSupport(supportId, "now() + interval '100 hours'")).rejects.toThrow(/within 72 hours/);
+    });
+
+    it('allows break-glass only for a recently re-authenticated owner with a reason', async () => {
+      const stale = await platformSession(ownerId, "now() - interval '10 minutes'");
+      await expect(platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [stale, orgA, 'Outage investigation'])).rejects.toThrow(
+        /recent re-authentication/,
+      );
+      await expect(platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [ownerToken, orgA, 'short'])).rejects.toThrow(
+        /at least 10 characters/,
+      );
+      await expect(platformQuery('SELECT platform_request_break_glass($1, $2, $3)', [supportToken, orgA, 'Outage investigation'])).rejects.toThrow(
+        /not authorized for emergency access/,
+      );
+
+      const grant = await platformQuery<{ id: string }>('SELECT platform_request_break_glass($1, $2, $3) AS id', [ownerToken, orgA, 'Outage investigation']);
+      const row = await db.query<{ kind: string; ttl_minutes: number }>(
+        "SELECT kind, extract(epoch FROM expires_at - created_at)::int / 60 AS ttl_minutes FROM support_access_grants WHERE id = $1",
+        [grant.rows[0]!.id],
+      );
+      expect(row.rows[0]).toEqual({ kind: 'break_glass', ttl_minutes: 60 });
+      await expect(platformQuery('SELECT * FROM platform_view_organization($1, $2)', [ownerToken, orgA])).resolves.toMatchObject({
+        rows: [expect.objectContaining({ slug: 'org-a' })],
+      });
+    });
+
+    it('lists only the tenants a platform identity can currently reach', async () => {
+      await grantSupport(supportId);
+      const listed = await platformQuery<{ slug: string }>('SELECT slug FROM platform_list_granted_organizations($1)', [supportToken]);
+      expect(listed.rows).toEqual([{ slug: 'org-a' }]);
+      const none = await platformQuery('SELECT slug FROM platform_list_granted_organizations($1)', [ownerToken]);
+      expect(none.rows).toHaveLength(0);
+    });
+
+    it('refuses platform sessions that last longer than 12 hours', async () => {
+      await expect(
+        db.query("SELECT platform_create_session($1, $2, now() + interval '13 hours')", [supportId, randomBytes(32).toString('hex')]),
+      ).rejects.toThrow();
+    });
+
+    it('keeps the platform audit log append-only, even for the table owner', async () => {
+      await db.query("INSERT INTO platform_audit_log (action) VALUES ('test.seed')");
+      await expect(db.query("UPDATE platform_audit_log SET action = 'forged'")).rejects.toThrow(/append-only/);
+      await expect(db.query('DELETE FROM platform_audit_log')).rejects.toThrow(/append-only/);
+      await expect(db.query('TRUNCATE platform_audit_log')).rejects.toThrow(/append-only/);
     });
   });
 });
