@@ -81,9 +81,9 @@
       "proposed_fix": "Remove GRANT SELECT (id) ON users, or expose ids only through a definer function scoped to the caller's orgs, and add an invitation flow.",
       "required_tests": ["packages/db/test/db.test.ts: episode_app cannot list users"],
       "owner": "episode-dev",
-      "status": "open",
+      "status": "closed",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 3b87744)", "date": "2026-12-17" }
+      "retest": { "passed": true, "by": "security-review (independent retest at c3256b4)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0006",
@@ -98,9 +98,9 @@
       "proposed_fix": "Use now() inside the definer functions and drop the p_now parameter.",
       "required_tests": ["packages/db/test/db.test.ts: expired session does not resolve with an old clock"],
       "owner": "episode-dev",
-      "status": "open",
+      "status": "closed",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 3b87744)", "date": "2026-12-17" }
+      "retest": { "passed": true, "by": "security-review (independent retest at c3256b4)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0007",
@@ -153,9 +153,9 @@
       "proposed_fix": "Decide whether org names are public. If not, scope SELECT to the caller's memberships.",
       "required_tests": ["packages/db/test/db.test.ts: org B is not visible to org A context unless a member"],
       "owner": "episode-dev",
-      "status": "open",
+      "status": "closed",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
+      "retest": { "passed": true, "by": "security-review (independent retest at c3256b4)", "date": "2026-12-17" }
     }
   ]
 }
