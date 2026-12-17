@@ -80,6 +80,23 @@ describe('database migrations and tenant isolation', () => {
     expect(rows.rows[0]?.role).toBe('team_leader');
   });
 
+  it('refuses to demote the last organization owner', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+        tx.query("SELECT set_membership_role($1, $2, 'team_member')", [orgA, userA]),
+      ),
+    ).rejects.toThrow(/last organization owner/);
+  });
+
+  it('allows demoting an owner when another owner remains', async () => {
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [orgA, userB]);
+    await withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+      tx.query("SELECT set_membership_role($1, $2, 'team_member')", [orgA, userA]),
+    );
+    const rows = await db.query<{ role: string }>('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [orgA, userA]);
+    expect(rows.rows[0]?.role).toBe('team_member');
+  });
+
   it('refuses set_membership_role for a caller who is not an owner or admin', async () => {
     await expect(
       withTenantContext(db, { orgId: orgB, userId: userB }, (tx) =>

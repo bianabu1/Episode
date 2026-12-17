@@ -104,6 +104,18 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'not authorized to change memberships' USING ERRCODE = '42501';
   END IF;
+  -- Lock the owner rows so two concurrent demotions cannot both see another owner.
+  IF p_role <> 'organization_owner' AND EXISTS (
+    SELECT 1 FROM memberships m WHERE m.org_id = p_org AND m.user_id = p_user AND m.role = 'organization_owner'
+  ) AND (
+    SELECT count(*) FROM (
+      SELECT 1 FROM memberships m
+      WHERE m.org_id = p_org AND m.role = 'organization_owner'
+      FOR UPDATE
+    ) owners
+  ) <= 1 THEN
+    RAISE EXCEPTION 'cannot remove the last organization owner' USING ERRCODE = 'P0001';
+  END IF;
   INSERT INTO memberships (org_id, user_id, role) VALUES (p_org, p_user, p_role)
   ON CONFLICT (org_id, user_id) DO UPDATE SET role = EXCLUDED.role;
 END
