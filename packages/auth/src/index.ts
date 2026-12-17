@@ -139,17 +139,33 @@ export async function login(
   ttlHours: number,
   now: Date = new Date(),
 ): Promise<{ token: string; userId: string } | null> {
+  const normalized = normalizeEmail(email);
+  // A locked email gets the same work factor and the same null result as a wrong
+  // password, so the lock does not reveal the account or its state.
+  const locked = await isLoginLocked(client, normalized);
   const result = await client.query<{ id: string; password_hash: string }>(
     'SELECT id, password_hash FROM auth_lookup_user($1)',
-    [normalizeEmail(email)],
+    [normalized],
   );
   const user = result.rows[0];
   const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
-  if (!user || !ok) {
+  if (locked) {
     return null;
   }
+  if (!user || !ok) {
+    await client.query('SELECT auth_login_record_failure($1)', [normalized]);
+    return null;
+  }
+  await client.query('SELECT auth_login_clear_failures($1)', [normalized]);
   const token = await createSession(client, user.id, ttlHours, now);
   return { token, userId: user.id };
+}
+
+async function isLoginLocked(client: SqlClient, normalizedEmail: string): Promise<boolean> {
+  const result = await client.query<{ auth_login_is_locked: boolean }>('SELECT auth_login_is_locked($1)', [
+    normalizedEmail,
+  ]);
+  return result.rows[0]?.auth_login_is_locked === true;
 }
 
 // The database clock decides expiry, so callers cannot pass an old timestamp (RT-0006).

@@ -62,6 +62,32 @@ describe('sessions and membership', () => {
     expect(await login(db, 'nobody@example.com', PASSWORD, TTL_HOURS, NOW)).toBeNull();
   });
 
+  it('locks an email after ten consecutive failures, even with the correct password', async () => {
+    for (let i = 0; i < 10; i++) {
+      expect(await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW)).toBeNull();
+    }
+    expect(await login(db, 'owner@example.com', PASSWORD, TTL_HOURS, NOW)).toBeNull();
+  });
+
+  it('resets the failure count after a successful login', async () => {
+    for (let i = 0; i < 9; i++) {
+      await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW);
+    }
+    expect((await login(db, 'owner@example.com', PASSWORD, TTL_HOURS, NOW))?.userId).toBe(userId);
+    for (let i = 0; i < 9; i++) {
+      await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW);
+    }
+    expect((await login(db, 'owner@example.com', PASSWORD, TTL_HOURS, NOW))?.userId).toBe(userId);
+  });
+
+  it('accepts the correct password again once the lock has expired', async () => {
+    for (let i = 0; i < 10; i++) {
+      await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW);
+    }
+    await db.query("UPDATE login_lockouts SET locked_until = now() - interval '1 second' WHERE email = 'owner@example.com'");
+    expect((await login(db, 'owner@example.com', PASSWORD, TTL_HOURS, NOW))?.userId).toBe(userId);
+  });
+
   it('stores only a hash of the session token', async () => {
     const token = await createSession(db, userId, TTL_HOURS, NOW);
     const rows = (await db.query<{ token_hash: string }>('SELECT token_hash FROM sessions')).rows;
