@@ -88,6 +88,23 @@ describe('sessions and membership', () => {
     expect((await login(db, 'owner@example.com', PASSWORD, TTL_HOURS, NOW))?.userId).toBe(userId);
   });
 
+  it('does not count failures from an earlier window toward the lock', async () => {
+    for (let i = 0; i < 9; i++) {
+      await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW);
+    }
+    await db.query("UPDATE login_lockouts SET window_start = now() - interval '16 minutes' WHERE email = 'owner@example.com'");
+    await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW);
+    expect((await login(db, 'owner@example.com', PASSWORD, TTL_HOURS, NOW))?.userId).toBe(userId);
+  });
+
+  it('prunes failure rows idle for more than a day', async () => {
+    await login(db, 'stale@example.com', 'wrong password here', TTL_HOURS, NOW);
+    await db.query("UPDATE login_lockouts SET window_start = now() - interval '2 days' WHERE email = 'stale@example.com'");
+    await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW);
+    const rows = await db.query("SELECT email FROM login_lockouts WHERE email = 'stale@example.com'");
+    expect(rows.rows).toHaveLength(0);
+  });
+
   it('stores only a hash of the session token', async () => {
     const token = await createSession(db, userId, TTL_HOURS, NOW);
     const rows = (await db.query<{ token_hash: string }>('SELECT token_hash FROM sessions')).rows;

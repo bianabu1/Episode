@@ -77,20 +77,19 @@ describe('identity routes', () => {
     expect(response.json().error.code).toBe('validation_failed');
   });
 
-  it('limits repeated login attempts for the same email with 429', async () => {
-    await register('bruteforce@example.com');
+  it('limits login attempts from one IP across accounts with 429', async () => {
     const statuses: number[] = [];
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 65; i++) {
       const res = await app.inject({
         method: 'POST',
         url: '/auth/login',
-        payload: { email: 'bruteforce@example.com', password: 'wrong password value' },
+        payload: { email: `spray${i}@example.com`, password: 'wrong password value' },
       });
       statuses.push(res.statusCode);
     }
     expect(statuses).toContain(429);
     expect(statuses[0]).toBe(401);
-  });
+  }, 60_000);
 
   it('rejects a protected route without a session', async () => {
     const response = await app.inject({ method: 'GET', url: '/me' });

@@ -53,24 +53,19 @@ function sessionCookie(token: string, maxAgeSeconds: number, config: AppConfig):
 export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, config: AppConfig): void {
   const requireSession = createSessionGuard(client);
 
-  // Rate limits apply per client IP to the credential endpoints (brute force and account probing).
-  // Login is also keyed by the submitted email so one busy IP cannot lock out unrelated accounts.
+  // Rate limits apply per client IP to the credential endpoints. Login is keyed by IP
+  // only, so one IP cannot spray guesses across many accounts. Per-account brute force
+  // is handled by the database lockout in packages/auth.
   app.register(async (scoped) => {
     await scoped.register(rateLimit, { global: false });
     const registerLimit = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
     const loginLimit = {
       config: {
         rateLimit: {
-          max: 20,
+          max: 60,
           timeWindow: '1 minute',
-          // Larger LRU so a flood of junk emails needs far more requests to evict a real counter.
+          // Larger LRU than the default, since keys are now one per client IP.
           cache: 50_000,
-          // preHandler runs after body parsing, so the email is available to the key.
-          hook: 'preHandler' as const,
-          keyGenerator: (request: FastifyRequest) => {
-            const email = (request.body as { email?: unknown } | undefined)?.email;
-            return `${request.ip}:${typeof email === 'string' ? email.trim().toLowerCase() : ''}`;
-          },
         },
       },
     };

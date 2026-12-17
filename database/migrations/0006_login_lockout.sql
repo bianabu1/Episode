@@ -6,8 +6,11 @@
 CREATE TABLE login_lockouts (
   email text PRIMARY KEY CHECK (length(email) <= 320),
   failed_count integer NOT NULL DEFAULT 0 CHECK (failed_count >= 0),
+  window_start timestamptz NOT NULL DEFAULT now(),
   locked_until timestamptz
 );
+
+CREATE INDEX login_lockouts_window_start_idx ON login_lockouts (window_start);
 
 -- Returns true while the email is locked. Uses the database clock.
 CREATE FUNCTION auth_login_is_locked(p_email text)
@@ -23,24 +26,44 @@ AS $$
   );
 $$;
 
--- Records one failed attempt. The tenth consecutive failure locks the email for 15
--- minutes and resets the counter, so a lock expiring starts a fresh count.
+-- Records one failed attempt. Ten failures within a 15-minute window lock the email
+-- for 15 minutes. Rows idle for a day are pruned here, so unknown emails that are
+-- probed once cannot grow the table without bound. The row lock serializes
+-- concurrent failures so none are lost.
 CREATE FUNCTION auth_login_record_failure(p_email text)
 RETURNS void
-LANGUAGE sql
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  INSERT INTO login_lockouts (email, failed_count)
-  VALUES (p_email, 1)
-  ON CONFLICT (email) DO UPDATE SET
-    failed_count = CASE WHEN login_lockouts.failed_count + 1 >= 10 THEN 0
-                        ELSE login_lockouts.failed_count + 1 END,
-    locked_until = CASE WHEN login_lockouts.failed_count + 1 >= 10 THEN now() + interval '15 minutes'
-                        ELSE login_lockouts.locked_until END;
+DECLARE
+  v_count integer;
+  v_start timestamptz;
+BEGIN
+  DELETE FROM login_lockouts WHERE window_start < now() - interval '1 day';
+
+  INSERT INTO login_lockouts (email) VALUES (p_email) ON CONFLICT (email) DO NOTHING;
+
+  SELECT l.failed_count, l.window_start INTO v_count, v_start
+  FROM login_lockouts l WHERE l.email = p_email FOR UPDATE;
+
+  IF v_start < now() - interval '15 minutes' THEN
+    v_count := 0;
+    v_start := now();
+  END IF;
+  v_count := v_count + 1;
+
+  IF v_count >= 10 THEN
+    UPDATE login_lockouts
+    SET failed_count = 0, window_start = now(), locked_until = now() + interval '15 minutes'
+    WHERE email = p_email;
+  ELSE
+    UPDATE login_lockouts SET failed_count = v_count, window_start = v_start WHERE email = p_email;
+  END IF;
+END;
 $$;
 
--- Clears the counter after a successful login.
+-- Clears the counter and any lock after a successful login.
 CREATE FUNCTION auth_login_clear_failures(p_email text)
 RETURNS void
 LANGUAGE sql
