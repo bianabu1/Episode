@@ -67,12 +67,12 @@ export async function recordAudit(
   ]);
 }
 
-// RESET ROLE returns to the login role, so a privileged login role would escape
-// row-level security entirely (RT-0007). Call this once at startup, on the
-// connection the runtime uses, and refuse to run when it is privileged.
+// RESET ROLE returns to the session (login) role, so a privileged login role would
+// escape row-level security entirely (RT-0007). The check reads session_user, not
+// current_user, because SET LOCAL ROLE changes current_user inside a transaction.
 export async function assertLeastPrivilegeConnection(client: SqlClient): Promise<void> {
   const { rows } = await client.query<{ rolsuper: boolean; rolbypassrls: boolean; user: string }>(
-    'SELECT rolsuper, rolbypassrls, current_user AS "user" FROM pg_roles WHERE rolname = current_user',
+    'SELECT rolsuper, rolbypassrls, session_user AS "user" FROM pg_roles WHERE rolname = session_user',
   );
   const role = rows[0];
   if (!role || role.rolsuper || role.rolbypassrls) {

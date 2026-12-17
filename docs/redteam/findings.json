@@ -112,12 +112,12 @@
       "impact": "Only matters if the production runtime connects as a privileged or owner role. Depends on EP-0204.",
       "likelihood": "medium",
       "severity": "high",
-      "proposed_fix": "Connect the runtime as a non-owner login role that is a member of episode_app only, and do not expose RESET ROLE in application code.",
-      "required_tests": ["EP-0204: role setup check against real Postgres"],
+      "proposed_fix": "Connect the runtime as a non-owner login role that is a member of episode_app only, and do not expose RESET ROLE in application code. Guard added in assertLeastPrivilegeConnection (checks session_user), but it is not yet called from any runtime path.",
+      "required_tests": ["EP-0204: role setup check against real Postgres", "Wire assertLeastPrivilegeConnection into API startup, then retest"],
       "owner": "episode-dev",
-      "status": "open",
+      "status": "fixed_pending_retest",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
+      "retest": { "passed": false, "by": "security-review (independent retest at 2867449: guard unwired, PGlite superuser refused)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0008",
@@ -132,9 +132,9 @@
       "proposed_fix": "Add an invitation and acceptance record, or restrict adding members to a verified invite. This is a product decision, so the owner must choose the approach.",
       "required_tests": ["packages/db/test/db.test.ts: adding a member requires an accepted invitation"],
       "owner": "episode-dev",
-      "status": "open",
+      "status": "closed",
       "exception": null,
-      "retest": { "passed": false, "by": "security-review (independent retest at 746a216)", "date": "2026-12-17" }
+      "retest": { "passed": true, "by": "security-review (independent retest at 2867449, 19 checks; ADR 0017)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0009",

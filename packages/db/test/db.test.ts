@@ -221,11 +221,11 @@ describe('database migrations and tenant isolation', () => {
     ).rejects.toThrow(/only an organization owner/);
   });
 
-  it('refuses a superuser connection and accepts the runtime role (RT-0007)', async () => {
+  it('refuses a superuser login, both at session level and inside a tenant transaction (RT-0007)', async () => {
     await expect(assertLeastPrivilegeConnection(db)).rejects.toThrow(/least-privilege/);
     await expect(
       withTenantContext(db, { orgId: orgA }, (tx) => assertLeastPrivilegeConnection(tx)),
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow(/least-privilege/);
   });
 
   it('does not let the application role forge a session or read existing token hashes', async () => {
