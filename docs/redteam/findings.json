@@ -170,9 +170,9 @@
       "proposed_fix": "Set search_path = public, pg_temp (pg_temp last) on every definer function, or revoke TEMP from PUBLIC.",
       "required_tests": ["packages/db/test/db.test.ts: 'ignores session-local temp tables that shadow memberships and sessions inside definer functions'"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
+      "status": "closed",
       "exception": null,
-      "retest": null
+      "retest": { "passed": true, "by": "security-review (independent read-only retest rt-0010-retest at 668d6c5; all 20 definer functions verified; no remaining shadowing vector)", "date": "2026-12-17" }
     },
     {
       "id": "RT-0011",
