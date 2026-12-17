@@ -110,3 +110,20 @@
 .ep-badge--info {
   color: var(--ep-color-info);
 }
+
+/* Content keeps its own direction. Isolation stops mixed-direction text from reordering nearby UI. */
+.ep-content {
+  unicode-bidi: isolate;
+  text-align: start;
+  font-family: var(--ep-font-family-latin);
+}
+
+.ep-content:lang(he) {
+  font-family: var(--ep-font-family-hebrew);
+}
+
+.ep-content:lang(ar),
+.ep-content:lang(fa),
+.ep-content:lang(ur) {
+  font-family: var(--ep-font-family-arabic);
+}

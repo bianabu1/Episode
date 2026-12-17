@@ -1,3 +1,5 @@
+import { t } from '../i18n/glossary.ts';
+
 export type Surface = 'customer' | 'studio-admin' | 'client' | 'platform-admin';
 
 export interface NavItem {
@@ -10,16 +12,26 @@ export interface Crumb {
   href: string;
 }
 
-// Central interface wording. The interface language is fixed to English (blueprint Part 25.9).
 export const SURFACE_NAV: Record<Surface, { title: string; nav: readonly NavItem[] }> = {
-  customer: { title: 'Customer workspace', nav: [{ label: 'Overview', href: '/' }] },
-  'studio-admin': { title: 'Studio administration', nav: [{ label: 'Overview', href: '/admin' }] },
-  client: { title: 'Client workspace', nav: [{ label: 'Overview', href: '/client' }] },
-  'platform-admin': { title: 'Platform administration', nav: [{ label: 'Overview', href: '/platform' }] },
+  customer: {
+    title: t('surface.customer.title'),
+    nav: [{ label: t('nav.overview'), href: '/' }],
+  },
+  'studio-admin': {
+    title: t('surface.studio-admin.title'),
+    nav: [{ label: t('nav.overview'), href: '/admin' }],
+  },
+  client: {
+    title: t('surface.client.title'),
+    nav: [{ label: t('nav.overview'), href: '/client' }],
+  },
+  'platform-admin': {
+    title: t('surface.platform-admin.title'),
+    nav: [{ label: t('nav.overview'), href: '/platform' }],
+  },
 };
 
-export const DISCARD_WARNING =
-  'You have unsaved changes. Switching organization will discard them. Continue?';
+export const DISCARD_WARNING = t('discard.unsaved');
 
 export function confirmDiscard(
   hasUnsavedChanges: boolean,
@@ -30,7 +42,7 @@ export function confirmDiscard(
 
 export function breadcrumbsFor(pathname: string): Crumb[] {
   const segments = pathname.split('/').filter(Boolean);
-  const crumbs: Crumb[] = [{ label: 'Home', href: '/' }];
+  const crumbs: Crumb[] = [{ label: t('crumb.home'), href: '/' }];
   segments.forEach((segment, index) => {
     crumbs.push({
       label: segment.replace(/-/g, ' ').replace(/^./, (first) => first.toUpperCase()),
