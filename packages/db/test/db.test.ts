@@ -315,7 +315,7 @@ describe('database migrations and tenant isolation', () => {
     ).rejects.toThrow(/not authorized to create organizations/);
   });
 
-  it('gives the same error for a duplicate slug as for any other failure, without naming the key (RT-0009)', async () => {
+  it('does not name the duplicate key in the error for a taken slug (RT-0009)', async () => {
     await expect(
       withTenantContext(db, {}, (tx) => tx.query("SELECT create_organization($1, 'org-a', 'Again')", [tokenHashA])),
     ).rejects.toThrow('organization could not be created');

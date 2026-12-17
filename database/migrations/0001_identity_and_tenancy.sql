@@ -286,7 +286,7 @@ BEGIN
   BEGIN
     INSERT INTO organizations (slug, name) VALUES (p_slug, p_name) RETURNING id INTO v_org;
   EXCEPTION WHEN unique_violation THEN
-    -- Hide the duplicate key value so a caller cannot probe which slugs exist (RT-0009 follow-up).
+    -- Hide the duplicate key value from the error message (RT-0009 follow-up). Success and the SQLSTATE still reveal whether a slug is taken.
     RAISE EXCEPTION 'organization could not be created' USING ERRCODE = '23505';
   END;
   -- memberships and audit_log are forced under RLS, so the new org must be the
