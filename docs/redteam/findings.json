@@ -153,9 +153,9 @@
       "proposed_fix": "Scope org reads to the caller's memberships through a token-bound function; no direct grants for episode_app.",
       "required_tests": ["packages/db/test/db.test.ts: direct organizations read denied; auth_list_organizations returns only the token owner's orgs"],
       "owner": "episode-dev",
-      "status": "fixed_pending_retest",
+      "status": "closed",
       "exception": null,
-      "retest": null
+      "retest": { "passed": true, "by": "security-review (independent retest at b2d9ec9; direct access denied, token-bound reads and creation verified)", "date": "2026-12-17" }
     }
   ]
 }
