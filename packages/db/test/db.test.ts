@@ -320,4 +320,81 @@ describe('database migrations and tenant isolation', () => {
       withTenantContext(db, {}, (tx) => tx.query("SELECT create_organization($1, 'org-a', 'Again')", [tokenHashA])),
     ).rejects.toThrow('organization could not be created');
   });
+
+  describe('agency-to-client grants (EP-0205)', () => {
+    let userC: string;
+    let tokenHashC: string;
+    let grantId: string;
+
+    const offer = (token: string, org: string, client: string, account: string, expiresSql = "now() + interval '30 days'") =>
+      withTenantContext(db, { orgId: org }, async (tx) =>
+        (await tx.query<{ id: string }>(`SELECT grant_client_access($1, $2, $3, $4, ${expiresSql}) AS id`, [token, org, client, account])).rows[0]!.id,
+      );
+    const allowed = async (token: string, org: string, account: string): Promise<boolean> =>
+      withTenantContext(db, {}, async (tx) =>
+        (await tx.query<{ client_access_allowed: boolean }>('SELECT client_access_allowed($1, $2, $3)', [token, org, account])).rows[0]!
+          .client_access_allowed,
+      );
+
+    beforeEach(async () => {
+      userC = (await db.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('c@example.com', 'x') RETURNING id")).rows[0]!.id;
+      tokenHashC = await sessionHashFor(userC);
+      grantId = await offer(tokenHashA, orgA, userC, 'acme');
+    });
+
+    it('refuses client access offers from a user who is not an owner, admin, or creative manager of that agency', async () => {
+      await expect(offer(tokenHashB, orgA, userC, 'other')).rejects.toThrow(/not authorized to grant client access/);
+    });
+
+    it('refuses self-grants and expiry beyond 365 days', async () => {
+      await expect(offer(tokenHashA, orgA, userA, 'acme')).rejects.toThrow(/cannot grant client access to yourself/);
+      await expect(offer(tokenHashA, orgA, userC, 'acme', "now() + interval '400 days'")).rejects.toThrow(/must expire within 365 days/);
+    });
+
+    it('allows nothing until the client accepts the offer', async () => {
+      expect(await allowed(tokenHashC, orgA, 'acme')).toBe(false);
+      const offers = await withTenantContext(db, {}, (tx) => tx.query('SELECT grant_id FROM auth_list_client_grants($1)', [tokenHashC]));
+      expect(offers.rows).toEqual([{ grant_id: grantId }]);
+    });
+
+    it('refuses an accept from anyone other than the client user', async () => {
+      await expect(
+        withTenantContext(db, {}, (tx) => tx.query('SELECT accept_client_grant($1, $2)', [tokenHashA, grantId])),
+      ).rejects.toThrow(/no pending client access to accept/);
+    });
+
+    it('allows only the accepted agency account, and nothing for other orgs or accounts', async () => {
+      await withTenantContext(db, {}, (tx) => tx.query('SELECT accept_client_grant($1, $2)', [tokenHashC, grantId]));
+      expect(await allowed(tokenHashC, orgA, 'acme')).toBe(true);
+      expect(await allowed(tokenHashC, orgA, 'other-account')).toBe(false);
+      expect(await allowed(tokenHashC, orgB, 'acme')).toBe(false);
+    });
+
+    it('denies access once the grant expires', async () => {
+      await withTenantContext(db, {}, (tx) => tx.query('SELECT accept_client_grant($1, $2)', [tokenHashC, grantId]));
+      await db.query("UPDATE client_grants SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE id = $1", [grantId]);
+      expect(await allowed(tokenHashC, orgA, 'acme')).toBe(false);
+    });
+
+    it('denies access at once when an agency manager revokes, and refuses a revoke from another agency', async () => {
+      await withTenantContext(db, {}, (tx) => tx.query('SELECT accept_client_grant($1, $2)', [tokenHashC, grantId]));
+      await expect(
+        withTenantContext(db, { orgId: orgB }, (tx) => tx.query('SELECT revoke_client_access($1, $2, $3)', [tokenHashB, orgB, grantId])),
+      ).rejects.toThrow(/not authorized to revoke client access/);
+      expect(await allowed(tokenHashC, orgA, 'acme')).toBe(true);
+
+      await withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT revoke_client_access($1, $2, $3)', [tokenHashA, orgA, grantId]));
+      expect(await allowed(tokenHashC, orgA, 'acme')).toBe(false);
+    });
+
+    it('lists no grants for a revoked session', async () => {
+      await db.query('UPDATE sessions SET revoked_at = now() WHERE token_hash = $1', [tokenHashC]);
+      const rows = await withTenantContext(db, {}, (tx) => tx.query('SELECT grant_id FROM auth_list_client_grants($1)', [tokenHashC]));
+      expect(rows.rows).toHaveLength(0);
+    });
+
+    it('keeps the grant table closed to the application role', async () => {
+      await expect(withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT id FROM client_grants'))).rejects.toThrow(/permission denied/);
+    });
+  });
 });

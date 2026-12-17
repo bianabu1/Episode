@@ -36,6 +36,10 @@
     { "id": "EP-0201", "phase": 2, "title": "Password hashing, sessions, memberships", "status": "completed", "evidence": "packages/auth/test/auth.test.ts (9 tests): scrypt, hashed opaque sessions, expiry, revocation, membership lookup" },
     { "id": "EP-0202", "phase": 2, "title": "Audit log", "status": "completed", "evidence": "audit_log table with RLS and recordAudit in packages/db; tenant isolation tested in packages/db/test/db.test.ts" },
     { "id": "EP-0203", "phase": 2, "title": "Database migrations and tenant RLS", "status": "completed", "evidence": "database/migrations/0001_identity_and_tenancy.sql; packages/db/test/db.test.ts (5 tests) on in-process PGlite, no Docker or credentials" },
-    { "id": "EP-0204", "phase": 2, "title": "Real Postgres integration run", "status": "blocked", "evidence": "Needs DATABASE_URL from the owner; PGlite runs the same SQL meanwhile" }
+    { "id": "EP-0204", "phase": 2, "title": "Real Postgres integration run", "status": "blocked", "evidence": "Needs DATABASE_URL from the owner; PGlite runs the same SQL meanwhile" },
+    { "id": "EP-0205", "phase": 2, "title": "Agency-to-client grants", "status": "completed", "evidence": "database/migrations/0002_client_grants.sql; packages/db/test/db.test.ts (9 grant tests: owner-only offers, consent, expiry, revocation, cross-agency refusal); ADR 0019" },
+    { "id": "EP-0206", "phase": 2, "title": "Platform Admin access model", "status": "pending", "evidence": "" },
+    { "id": "EP-0207", "phase": 2, "title": "Audit hardening", "status": "pending", "evidence": "" },
+    { "id": "EP-0208", "phase": 2, "title": "Identity QA, black-box", "status": "pending", "evidence": "" }
   ]
 }
