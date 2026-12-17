@@ -283,7 +283,12 @@ BEGIN
     RAISE EXCEPTION 'not authorized to create organizations' USING ERRCODE = '42501';
   END IF;
 
-  INSERT INTO organizations (slug, name) VALUES (p_slug, p_name) RETURNING id INTO v_org;
+  BEGIN
+    INSERT INTO organizations (slug, name) VALUES (p_slug, p_name) RETURNING id INTO v_org;
+  EXCEPTION WHEN unique_violation THEN
+    -- Hide the duplicate key value so a caller cannot probe which slugs exist (RT-0009 follow-up).
+    RAISE EXCEPTION 'organization could not be created' USING ERRCODE = '23505';
+  END;
   -- memberships and audit_log are forced under RLS, so the new org must be the
   -- active one while they are written. The previous value is restored after.
   v_previous := current_setting('app.org_id', true);
