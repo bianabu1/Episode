@@ -309,6 +309,23 @@
             "status": "closed",
       "exception": null,
             "retest": { "passed": true, "by": "security-review (independent retest at fae684f)", "date": "2026-12-17" }
+    },
+    {
+      "id": "RT-0019",
+      "gate": "G2-phase-2",
+      "target": "apps/api/src/identity-routes.ts, apps/api/src/failure-budget.ts, database/migrations/0006_login_lockout.sql (login)",
+      "category": "authentication",
+      "description": "Login brute force and password spraying. Per-account lockout stops guessing against one account, and the per-IP budget bounds one client, but distributed spraying across many IPv6 /64s or addresses is not bounded.",
+      "evidence": "Retests at 8eb355e (partly closed, distributed spray MEDIUM) and 951f14d (partly closed; the route-level cache LOW was a misreading and is now correct). Accepted residual in docs/adr/0023-login-abuse-limits.md.",
+      "impact": "An attacker with many client addresses can test common passwords across many accounts. Each attempt is one guess per account.",
+      "likelihood": "medium",
+      "severity": "medium",
+      "proposed_fix": "Shared store (DB or Redis) for a global or per-/48 budget, or a CAPTCHA or global throttle. Needs an owner decision.",
+      "required_tests": ["apps/api/test/identity-routes.test.ts: concurrent burst and per-IP budget", "packages/auth/test/auth.test.ts: per-account lockout"],
+      "owner": "episode-dev",
+      "status": "open",
+      "exception": null,
+      "retest": null
     }
   ]
 }
