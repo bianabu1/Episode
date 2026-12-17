@@ -24,7 +24,7 @@ export type Fact<T> =
   | { status: 'verified'; value: T; provenance: Provenance; verifiedBy: string; verifiedAt: string }
   | { status: 'inferred'; value: T; provenance: InferenceProvenance };
 
-function factSchema<T extends z.ZodType>(value: T): z.ZodType<Fact<z.infer<T>>> {
+export function factSchema<T extends z.ZodType>(value: T): z.ZodType<Fact<z.infer<T>>> {
   return z.discriminatedUnion('status', [
     z
       .object({
@@ -48,6 +48,45 @@ function factSchema<T extends z.ZodType>(value: T): z.ZodType<Fact<z.infer<T>>> 
 const textFact = factSchema(z.string().min(1).max(2000));
 const listFact = factSchema(z.array(z.string().min(1).max(200)).max(50));
 
+// Brand Style Pack (EP-0304a). Each facet is a fact, so AI-extracted values stay
+// inferences until a person verifies them.
+const PALETTE_ROLES = [
+  'primary',
+  'secondary',
+  'accent',
+  'neutral',
+  'background',
+  'text',
+  'success',
+  'warning',
+  'danger',
+] as const;
+
+const paletteEntrySchema = z
+  .object({
+    role: z.enum(PALETTE_ROLES),
+    name: z.string().min(1).max(60),
+    hex: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  })
+  .strict();
+
+const typographySchema = z
+  .object({
+    heading: z.string().min(1).max(120),
+    body: z.string().min(1).max(120),
+    hebrewFallback: z.string().min(1).max(120).optional(),
+    arabicFallback: z.string().min(1).max(120).optional(),
+  })
+  .strict();
+
+const logoRulesSchema = z
+  .object({
+    clearSpaceRatio: z.number().min(0).max(1),
+    minWidthPx: z.number().int().min(16).max(4096),
+    misuse: z.array(z.string().min(1).max(200)).max(50),
+  })
+  .strict();
+
 export const brandProfileSchema = z
   .object({
     positioning: textFact.optional(),
@@ -58,6 +97,12 @@ export const brandProfileSchema = z
     competitors: listFact.optional(),
     approvedMessaging: listFact.optional(),
     prohibitedMessaging: listFact.optional(),
+    palette: factSchema(z.array(paletteEntrySchema).min(1).max(24)).optional(),
+    typography: factSchema(typographySchema).optional(),
+    logoRules: factSchema(logoRulesSchema).optional(),
+    artDirection: textFact.optional(),
+    motionPrinciples: listFact.optional(),
+    audioIdentity: textFact.optional(),
   })
   .strict();
 

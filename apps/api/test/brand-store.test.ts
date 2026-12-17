@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { migrate } from '@episode/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseBrandProfile } from '../src/brand/brand-brain.ts';
 import { loadLatestBrandProfile, saveBrandProfile } from '../src/brand/brand-store.ts';
+import { stylePackContentHash } from '../src/brand/brand-style-pack.ts';
 
 const VERIFIER = '11111111-1111-4111-8111-111111111111';
 const verifiedFact = <T>(value: T) => ({
@@ -57,6 +59,18 @@ describe('brand profile storage and access', () => {
 
   afterEach(async () => {
     await db.close();
+  });
+
+  it('keeps the style pack hash identical after a database round trip', async () => {
+    const stylePack = {
+      palette: verifiedFact([{ role: 'primary', name: 'Navy', hex: '#1A2B3C' }]),
+      typography: verifiedFact({ heading: 'Serif', body: 'Sans' }),
+      logoRules: verifiedFact({ clearSpaceRatio: 0.25, minWidthPx: 120, misuse: [] }),
+    };
+    await saveBrandProfile(db, { tokenHash: ownerToken, orgId: orgA, body: stylePack });
+    const saved = await loadLatestBrandProfile(db, { tokenHash: ownerToken, orgId: orgA });
+    expect(saved).not.toBeNull();
+    expect(stylePackContentHash(saved!.body)).toBe(stylePackContentHash(parseBrandProfile(stylePack)));
   });
 
   it('lets an editor save versions 1 then 2 and reads back the latest', async () => {
