@@ -16,7 +16,9 @@ RLS only isolates tenants when the org context is trusted. The runtime role can 
 1. **No direct table access for `episode_app` on `memberships` or `audit_log`.** Both grants were removed. Every read and write goes through a SECURITY DEFINER function.
 2. **`auth_list_memberships(p_token_hash, p_now)` for reads.** Returns the memberships of the user behind a live session. The caller filters by org in the application layer, so no forged org context can reveal another org's rows.
 3. **`audit_append(p_token_hash, p_now, p_org, p_action, p_target)` for writes.** The actor is resolved from the live session. The function requires that the actor is a member of `p_org`, otherwise it raises `42501 not authorized to write audit entries`.
-4. **`recordAudit` takes a token hash, not an actor id.** The actor can no longer be supplied by the caller.
+4. **`audit_append` takes the actor from the session token**, and `recordAudit` takes a token hash, not an actor id. The caller cannot supply the actor.
+5. **`organizations` has no UPDATE or DELETE for `episode_app`.** The same forged `app.org_id` could rename or delete another tenant, and the delete cascaded to memberships and audit rows. No app path needs these grants.
+6. **`set_membership_role` has a role ceiling.** Only an owner can assign the owner role or change an existing owner. An admin can manage other roles but cannot promote themselves to owner.
 
 ## Options considered
 

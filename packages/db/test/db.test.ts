@@ -155,12 +155,28 @@ describe('database migrations and tenant isolation', () => {
   });
 
   it('does not let one organization rename or delete another', async () => {
-    await withTenantContext(db, { orgId: orgA }, (tx) =>
-      tx.query("UPDATE organizations SET name = 'pwned' WHERE id = $1", [orgB]),
-    );
-    await withTenantContext(db, { orgId: orgA }, (tx) => tx.query('DELETE FROM organizations WHERE id = $1', [orgB]));
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query("UPDATE organizations SET name = 'pwned' WHERE id = $1", [orgB])),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query('DELETE FROM organizations WHERE id = $1', [orgB])),
+    ).rejects.toThrow(/permission denied/);
     const rows = await db.query<{ name: string }>('SELECT name FROM organizations WHERE id = $1', [orgB]);
     expect(rows.rows).toEqual([{ name: 'B' }]);
+  });
+
+  it('refuses an admin who promotes themselves to owner or demotes an owner', async () => {
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_admin')", [orgA, userB]);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) =>
+        tx.query("SELECT set_membership_role($1, $2, $3, 'organization_owner')", [tokenHashB, orgA, userB]),
+      ),
+    ).rejects.toThrow(/only an organization owner/);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) =>
+        tx.query("SELECT set_membership_role($1, $2, $3, 'team_member')", [tokenHashB, orgA, userA]),
+      ),
+    ).rejects.toThrow(/only an organization owner/);
   });
 
   it('does not let the application role forge a session or read existing token hashes', async () => {

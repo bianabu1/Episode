@@ -97,11 +97,6 @@ ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
 CREATE POLICY organizations_select ON organizations FOR SELECT USING (true);
 CREATE POLICY organizations_insert ON organizations FOR INSERT WITH CHECK (true);
-CREATE POLICY organizations_update ON organizations FOR UPDATE
-  USING (id = NULLIF(current_setting('app.org_id', true), '')::uuid)
-  WITH CHECK (id = NULLIF(current_setting('app.org_id', true), '')::uuid);
-CREATE POLICY organizations_delete ON organizations FOR DELETE
-  USING (id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
 -- Changes a membership role or adds a member. The acting user is identified by a
 -- verified session token hash, never by the app.user_id setting, which the
@@ -116,17 +111,22 @@ SET search_path = public
 AS $$
 DECLARE
   v_actor uuid;
+  v_actor_role text;
+  v_target_role text;
 BEGIN
   SELECT s.user_id INTO v_actor
   FROM sessions s
   WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
-  IF v_actor IS NULL OR NOT EXISTS (
-    SELECT 1 FROM memberships m
-    WHERE m.org_id = p_org
-      AND m.user_id = v_actor
-      AND m.role IN ('organization_owner', 'organization_admin')
-  ) THEN
+  SELECT m.role INTO v_actor_role FROM memberships m WHERE m.org_id = p_org AND m.user_id = v_actor;
+  IF v_actor_role IS NULL OR v_actor_role NOT IN ('organization_owner', 'organization_admin') THEN
     RAISE EXCEPTION 'not authorized to change memberships' USING ERRCODE = '42501';
+  END IF;
+  -- Only an owner may grant the owner role or change an existing owner. An admin
+  -- cannot promote themselves or demote an owner.
+  SELECT m.role INTO v_target_role FROM memberships m WHERE m.org_id = p_org AND m.user_id = p_user;
+  IF v_actor_role <> 'organization_owner'
+     AND ('organization_owner' IN (p_role, v_target_role)) THEN
+    RAISE EXCEPTION 'only an organization owner can change owner roles' USING ERRCODE = '42501';
   END IF;
   -- Lock the owner rows so two concurrent demotions cannot both see another owner.
   IF p_role <> 'organization_owner' AND EXISTS (
@@ -238,7 +238,9 @@ REVOKE EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_list_memberships(text, timestamptz) FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA public TO episode_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON organizations TO episode_app;
+-- No UPDATE or DELETE: org_id is caller-controlled, so the runtime role must not
+-- change or remove organizations it does not own (RT-0004 retest).
+GRANT SELECT, INSERT ON organizations TO episode_app;
 -- Users: signup inserts a row and reads back its id. No direct read of password_hash.
 GRANT INSERT ON users TO episode_app;
 GRANT SELECT (id) ON users TO episode_app;
