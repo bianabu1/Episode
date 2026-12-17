@@ -10,7 +10,6 @@ export interface SqlClient {
 
 export interface TenantContext {
   orgId?: string;
-  userId?: string;
 }
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../../../database/migrations/', import.meta.url));
@@ -38,9 +37,10 @@ export async function migrate(db: PGlite, dir: string = MIGRATIONS_DIR): Promise
   return newlyApplied;
 }
 
-// Runs fn as the restricted application role with tenant settings in effect for
-// row-level security. Settings are transaction-local so they cannot leak to the
-// next request that reuses the connection.
+// Runs fn as the restricted application role with the tenant org in effect for
+// row-level security. The org setting is transaction-local so it cannot leak to
+// the next request that reuses the connection. The acting user is never set here:
+// it is resolved from a session token hash inside SECURITY DEFINER functions.
 export async function withTenantContext<T>(
   db: PGlite,
   context: TenantContext,
@@ -48,10 +48,7 @@ export async function withTenantContext<T>(
 ): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.query('SET LOCAL ROLE episode_app');
-    await tx.query("SELECT set_config('app.org_id', $1, true), set_config('app.user_id', $2, true)", [
-      context.orgId ?? '',
-      context.userId ?? '',
-    ]);
+    await tx.query("SELECT set_config('app.org_id', $1, true)", [context.orgId ?? '']);
     return fn(tx);
   });
 }

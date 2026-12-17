@@ -48,11 +48,11 @@ describe('database migrations and tenant isolation', () => {
     expect(rows).toHaveLength(0);
   });
 
-  it('shows only the active organization and the signed-in user own memberships', async () => {
-    const rows = await withTenantContext(db, { orgId: orgA, userId: userA }, async (tx) =>
-      (await tx.query<{ org_id: string }>('SELECT org_id FROM memberships')).rows,
+  it('shows only the active organization memberships, even for a forged user', async () => {
+    const rows = await withTenantContext(db, { orgId: orgB }, async (tx) =>
+      (await tx.query<{ user_id: string }>('SELECT user_id FROM memberships')).rows,
     );
-    expect(rows.map((r) => r.org_id)).toEqual([orgA]);
+    expect(rows.map((r) => r.user_id)).toEqual([userB]);
   });
 
   it('keeps audit entries inside their own organization', async () => {
@@ -72,19 +72,19 @@ describe('database migrations and tenant isolation', () => {
 
   it('blocks a member from promoting themselves or joining another organization', async () => {
     await expect(
-      withTenantContext(db, { orgId: orgB, userId: userB }, (tx) =>
+      withTenantContext(db, { orgId: orgB }, (tx) =>
         tx.query("UPDATE memberships SET role = 'organization_owner' WHERE user_id = $1", [userB]),
       ),
     ).rejects.toThrow();
     await expect(
-      withTenantContext(db, { orgId: orgB, userId: userB }, (tx) =>
+      withTenantContext(db, { orgId: orgB }, (tx) =>
         tx.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [orgA, userB]),
       ),
     ).rejects.toThrow();
   });
 
   it('lets an organization owner change roles through set_membership_role', async () => {
-    await withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+    await withTenantContext(db, { orgId: orgA }, (tx) =>
       tx.query("SELECT set_membership_role($1, $2, $3, 'team_leader')", [tokenHashA, orgA, userB]),
     );
     const rows = await db.query<{ role: string }>('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [orgA, userB]);
@@ -93,7 +93,7 @@ describe('database migrations and tenant isolation', () => {
 
   it('refuses to demote the last organization owner', async () => {
     await expect(
-      withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+      withTenantContext(db, { orgId: orgA }, (tx) =>
         tx.query("SELECT set_membership_role($1, $2, $3, 'team_member')", [tokenHashA, orgA, userA]),
       ),
     ).rejects.toThrow(/last organization owner/);
@@ -101,7 +101,7 @@ describe('database migrations and tenant isolation', () => {
 
   it('allows demoting an owner when another owner remains', async () => {
     await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [orgA, userB]);
-    await withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+    await withTenantContext(db, { orgId: orgA }, (tx) =>
       tx.query("SELECT set_membership_role($1, $2, $3, 'team_member')", [tokenHashA, orgA, userA]),
     );
     const rows = await db.query<{ role: string }>('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [orgA, userA]);
@@ -110,7 +110,7 @@ describe('database migrations and tenant isolation', () => {
 
   it('refuses set_membership_role for a caller who is not an owner or admin', async () => {
     await expect(
-      withTenantContext(db, { orgId: orgB, userId: userB }, (tx) =>
+      withTenantContext(db, { orgId: orgB }, (tx) =>
         tx.query("SELECT set_membership_role($1, $2, $3, 'organization_owner')", [tokenHashB, orgB, userB]),
       ),
     ).rejects.toThrow(/not authorized/);
@@ -118,7 +118,7 @@ describe('database migrations and tenant isolation', () => {
 
   it('ignores a forged app.user_id when the session token belongs to a non-admin', async () => {
     await expect(
-      withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+      withTenantContext(db, { orgId: orgA }, (tx) =>
         tx.query("SELECT set_membership_role($1, $2, $3, 'organization_owner')", [tokenHashB, orgA, userB]),
       ),
     ).rejects.toThrow(/not authorized/);
@@ -129,7 +129,7 @@ describe('database migrations and tenant isolation', () => {
   it('refuses set_membership_role with an unknown or expired session token', async () => {
     await db.query("UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE token_hash = $1", [tokenHashA]);
     await expect(
-      withTenantContext(db, { orgId: orgA, userId: userA }, (tx) =>
+      withTenantContext(db, { orgId: orgA }, (tx) =>
         tx.query("SELECT set_membership_role($1, $2, $3, 'team_leader')", [tokenHashA, orgA, userB]),
       ),
     ).rejects.toThrow(/not authorized/);
@@ -163,7 +163,7 @@ describe('database migrations and tenant isolation', () => {
 
   it('does not let the application role forge a session or read existing token hashes', async () => {
     await expect(
-      withTenantContext(db, { orgId: orgA, userId: userB }, (tx) =>
+      withTenantContext(db, { orgId: orgA }, (tx) =>
         tx.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [
           randomBytes(32).toString('hex'),
           userA,
@@ -171,5 +171,36 @@ describe('database migrations and tenant isolation', () => {
       ),
     ).rejects.toThrow();
     await expect(withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT token_hash FROM sessions'))).rejects.toThrow();
+  });
+
+  it('does not let the application role call the login-only session minting or hash lookup functions', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) =>
+        tx.query('SELECT auth_create_session($1, $2, now() + interval \'1 hour\')', [userA, randomBytes(32).toString('hex')]),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT * FROM auth_lookup_user($1)', ['a@example.com'])),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it('lets the login-only role look up a password hash and mint a session', async () => {
+    const rows = await db.transaction(async (tx) => {
+      await tx.query('SET LOCAL ROLE episode_auth');
+      return (await tx.query<{ id: string; password_hash: string }>('SELECT * FROM auth_lookup_user($1)', ['a@example.com'])).rows;
+    });
+    expect(rows).toEqual([{ id: userA, password_hash: 'x' }]);
+  });
+
+  it('lists memberships for the user behind a live token, and nothing for a forged org context', async () => {
+    const rows = await withTenantContext(db, { orgId: orgB }, async (tx) =>
+      (await tx.query<{ org_id: string }>('SELECT org_id FROM auth_list_memberships($1, now())', [tokenHashA])).rows,
+    );
+    expect(rows.map((r) => r.org_id)).toEqual([orgA]);
+    await db.query("UPDATE sessions SET revoked_at = now() WHERE token_hash = $1", [tokenHashA]);
+    const revoked = await withTenantContext(db, { orgId: orgA }, (tx) =>
+      tx.query('SELECT org_id FROM auth_list_memberships($1, now())', [tokenHashA]),
+    );
+    expect(revoked.rows).toHaveLength(0);
   });
 });

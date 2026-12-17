@@ -1,13 +1,20 @@
 -- 0001_identity_and_tenancy.sql
 -- Identity, organizations, memberships, sessions, and the audit log.
--- Tenant-scoped tables (memberships, audit_log) use row-level security keyed on
--- the app.org_id setting, and memberships also allow the user's own rows via
--- app.user_id so a login can list the organizations that user belongs to.
+-- Tenant-scoped tables (memberships, audit_log, organizations) use row-level
+-- security keyed on the app.org_id setting. No app.user_id setting exists: the
+-- acting user is always resolved from a session token hash.
+-- Two roles: episode_app (runtime API) and episode_auth (login only, can mint
+-- sessions and read password hashes). See ADR 0015.
 
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'episode_app') THEN
     CREATE ROLE episode_app NOLOGIN;
+  END IF;
+  -- Login-only role. Ops grants it to the login service's DB user; the runtime
+  -- API never connects as this role.
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'episode_auth') THEN
+    CREATE ROLE episode_auth NOLOGIN;
   END IF;
 END
 $$;
@@ -68,12 +75,9 @@ CREATE INDEX audit_log_org_created_idx ON audit_log (org_id, created_at);
 
 ALTER TABLE memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
--- Reads: the active organization's rows plus the signed-in user's own rows.
 CREATE POLICY memberships_select ON memberships FOR SELECT
-  USING (
-    org_id = NULLIF(current_setting('app.org_id', true), '')::uuid
-    OR user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
-  );
+  USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+
 -- Writes never stay inside the caller's own row: they must stay in the active
 -- organization. Role changes also need an admin check, which set_membership_role
 -- performs, so the application role cannot write memberships directly.
@@ -187,25 +191,45 @@ AS $$
   LIMIT 1;
 $$;
 
+-- Lists the memberships of the user behind a live session token. Token-bound,
+-- so a caller cannot enumerate another user's memberships by forging a GUC.
+CREATE FUNCTION auth_list_memberships(p_token_hash text, p_now timestamptz)
+RETURNS TABLE (org_id uuid, role text)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT m.org_id, m.role
+  FROM memberships m
+  JOIN sessions s ON s.user_id = m.user_id
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > p_now;
+$$;
+
 REVOKE EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_lookup_user(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_list_memberships(text, timestamptz) FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA public TO episode_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON organizations TO episode_app;
 -- Users: signup inserts a row and reads back its id. No direct read of password_hash.
 GRANT INSERT ON users TO episode_app;
 GRANT SELECT (id) ON users TO episode_app;
--- Sessions have no direct grants. Creation, resolution, and revocation all go
--- through SECURITY DEFINER functions so token hashes are never readable.
+-- Sessions have no direct grants. Resolution, revocation, and membership listing
+-- go through SECURITY DEFINER functions so token hashes are never readable.
 GRANT SELECT ON memberships TO episode_app;
 -- Audit entries are append-only for the application role.
 GRANT SELECT, INSERT ON audit_log TO episode_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO episode_app;
 GRANT EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) TO episode_app;
-GRANT EXECUTE ON FUNCTION auth_lookup_user(text) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) TO episode_app;
-GRANT EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_list_memberships(text, timestamptz) TO episode_app;
+
+-- Login-only role. Only the auth service connects as episode_auth. It can look up
+-- a password hash and create a session, and nothing else.
+GRANT USAGE ON SCHEMA public TO episode_auth;
+GRANT EXECUTE ON FUNCTION auth_lookup_user(text) TO episode_auth;
+GRANT EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) TO episode_auth;
