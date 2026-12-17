@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // apps/web/tsconfig.json sets jsx "preserve" for Next.js; tests need JSX compiled.
+  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'],
     environment: 'node',

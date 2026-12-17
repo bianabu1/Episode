@@ -36,4 +36,13 @@ describe('buildCss', () => {
   it('converts dotted token names to CSS custom property names', () => {
     expect(toCssVar('ep.color.focus.ring')).toBe('--ep-color-focus-ring');
   });
+
+  it('emits scale tokens on :root and zeroes motion durations under reduced motion', () => {
+    const scale = { 'ep.space.4': '16px', 'ep.motion.duration.base': '200ms' };
+    const css = buildCss(color, typography, scale);
+    expect(css).toContain('  --ep-space-4: 16px;');
+    expect(css).toContain(
+      '@media (prefers-reduced-motion: reduce) {\n  :root {\n    --ep-motion-duration-base: 0ms;\n  }\n}',
+    );
+  });
 });

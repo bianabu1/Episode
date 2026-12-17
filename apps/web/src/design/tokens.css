@@ -8,7 +8,7 @@
   --ep-color-border-subtle: #222838;
   --ep-color-border-default: #2E3548;
   --ep-color-border-strong: #434C66;
-  --ep-color-border-control: #5A6484;
+  --ep-color-border-control: #7A84A6;
   --ep-color-text-primary: #F3F5FB;
   --ep-color-text-secondary: #B4BBCF;
   --ep-color-text-tertiary: #949CB6;
@@ -16,6 +16,7 @@
   --ep-color-brand-default: #5B4BEA;
   --ep-color-brand-hover: #6C5DF5;
   --ep-color-brand-text: #9A8FFF;
+  --ep-color-on-brand: #FFFFFF;
   --ep-color-accent-creative: #2DD4BF;
   --ep-color-success: #3DDC97;
   --ep-color-warning: #F7B955;
@@ -49,6 +50,41 @@
   --ep-font-size-overline-size: 11px;
   --ep-font-size-overline-line-height: 14px;
   --ep-font-size-overline-weight: 700;
+  --ep-space-0: 0px;
+  --ep-space-1: 4px;
+  --ep-space-2: 8px;
+  --ep-space-3: 12px;
+  --ep-space-4: 16px;
+  --ep-space-5: 20px;
+  --ep-space-6: 24px;
+  --ep-space-8: 32px;
+  --ep-space-10: 40px;
+  --ep-space-12: 48px;
+  --ep-space-16: 64px;
+  --ep-radius-sm: 4px;
+  --ep-radius-md: 8px;
+  --ep-radius-lg: 12px;
+  --ep-radius-pill: 999px;
+  --ep-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --ep-elevation-2: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --ep-border-width-default: 1px;
+  --ep-focus-width: 2px;
+  --ep-focus-offset: 2px;
+  --ep-control-height-sm: 32px;
+  --ep-control-height-md: 40px;
+  --ep-motion-duration-fast: 120ms;
+  --ep-motion-duration-base: 200ms;
+  --ep-motion-duration-slow: 320ms;
+  --ep-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ep-z-dropdown: 1000;
+  --ep-z-sticky: 1100;
+  --ep-z-overlay: 1200;
+  --ep-z-modal: 1300;
+  --ep-z-toast: 1400;
+  --ep-breakpoint-sm: 640px;
+  --ep-breakpoint-md: 768px;
+  --ep-breakpoint-lg: 1024px;
+  --ep-breakpoint-xl: 1280px;
 }
 
 :root[data-theme="light"] {
@@ -60,17 +96,26 @@
   --ep-color-border-subtle: #E6E9F2;
   --ep-color-border-default: #D8DCE8;
   --ep-color-border-strong: #B7BDD0;
-  --ep-color-border-control: #8A92AB;
+  --ep-color-border-control: #6B7390;
   --ep-color-text-primary: #121626;
   --ep-color-text-secondary: #454C63;
   --ep-color-text-tertiary: #5B637C;
   --ep-color-brand-default: #4B3DE0;
   --ep-color-brand-hover: #3A2DC4;
   --ep-color-brand-text: #4B3DE0;
-  --ep-color-accent-creative: #0F8F7E;
+  --ep-color-on-brand: #FFFFFF;
+  --ep-color-accent-creative: #0B7A6A;
   --ep-color-success: #0B7A57;
   --ep-color-warning: #8A5300;
   --ep-color-danger: #C2283F;
   --ep-color-info: #1B5FC2;
   --ep-color-focus-ring: #3A2DC4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ep-motion-duration-fast: 0ms;
+    --ep-motion-duration-base: 0ms;
+    --ep-motion-duration-slow: 0ms;
+  }
 }

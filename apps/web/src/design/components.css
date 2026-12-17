@@ -1,0 +1,112 @@
+/* Component styles. Use design tokens only; raw px, ms, and hex values fail `npm run tokens:check`. */
+
+.ep-button,
+.ep-input {
+  min-height: var(--ep-control-height-md);
+  padding: 0 var(--ep-space-4);
+  border: var(--ep-border-width-default) solid transparent;
+  border-radius: var(--ep-radius-md);
+  font-size: var(--ep-font-size-body-size);
+  line-height: var(--ep-font-size-body-line-height);
+  font-weight: 600;
+}
+
+.ep-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ep-space-2);
+  cursor: pointer;
+  background: var(--ep-color-brand-default);
+  color: var(--ep-color-on-brand);
+  transition: background-color var(--ep-motion-duration-fast) var(--ep-motion-easing-standard);
+}
+
+.ep-button:hover {
+  background: var(--ep-color-brand-hover);
+}
+
+.ep-button--secondary {
+  background: var(--ep-color-bg-elevated);
+  color: var(--ep-color-text-primary);
+  border-color: var(--ep-color-border-control);
+}
+
+.ep-button--secondary:hover {
+  background: var(--ep-color-bg-overlay);
+}
+
+.ep-button--ghost {
+  background: transparent;
+  color: var(--ep-color-brand-text);
+}
+
+.ep-button--ghost:hover {
+  background: var(--ep-color-bg-raised);
+}
+
+.ep-button:disabled {
+  cursor: not-allowed;
+  background: var(--ep-color-bg-raised);
+  color: var(--ep-color-text-disabled);
+  border-color: var(--ep-color-border-subtle);
+}
+
+.ep-button:focus-visible,
+.ep-input:focus-visible {
+  outline: var(--ep-focus-width) solid var(--ep-color-focus-ring);
+  outline-offset: var(--ep-focus-offset);
+}
+
+.ep-input {
+  width: 100%;
+  background: var(--ep-color-bg-raised);
+  color: var(--ep-color-text-primary);
+  border-color: var(--ep-color-border-control);
+}
+
+.ep-input::placeholder {
+  color: var(--ep-color-text-tertiary);
+}
+
+.ep-card {
+  padding: var(--ep-space-6);
+  background: var(--ep-color-bg-surface);
+  color: var(--ep-color-text-primary);
+  border: var(--ep-border-width-default) solid var(--ep-color-border-default);
+  border-radius: var(--ep-radius-lg);
+  box-shadow: var(--ep-elevation-1);
+}
+
+.ep-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ep-space-1);
+  padding: 0 var(--ep-space-2);
+  border: var(--ep-border-width-default) solid currentColor;
+  border-radius: var(--ep-radius-pill);
+  background: var(--ep-color-bg-raised);
+  font-size: var(--ep-font-size-caption-size);
+  line-height: var(--ep-font-size-caption-line-height);
+  font-weight: var(--ep-font-size-caption-weight);
+}
+
+.ep-badge--neutral {
+  color: var(--ep-color-text-secondary);
+}
+
+.ep-badge--success {
+  color: var(--ep-color-success);
+}
+
+.ep-badge--warning {
+  color: var(--ep-color-warning);
+}
+
+.ep-badge--danger {
+  color: var(--ep-color-danger);
+}
+
+.ep-badge--info {
+  color: var(--ep-color-info);
+}

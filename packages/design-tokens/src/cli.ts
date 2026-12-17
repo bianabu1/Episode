@@ -1,7 +1,13 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { findRawValues } from './check.ts';
-import { buildCss, buildTs, type ColorTokens, type TypographyTokens } from './generate.ts';
+import {
+  buildCss,
+  buildTs,
+  type ColorTokens,
+  type ScaleTokens,
+  type TypographyTokens,
+} from './generate.ts';
 
 const repoRoot = resolve(import.meta.dirname, '../../..');
 const tokenDir = join(repoRoot, 'design', 'tokens');
@@ -17,8 +23,9 @@ function readJson<T>(name: string): T {
 function build(): void {
   const color = readJson<ColorTokens>('color.json');
   const typography = readJson<TypographyTokens>('typography.json');
-  writeFileSync(join(generatedDir, 'tokens.css'), buildCss(color, typography));
-  writeFileSync(join(generatedDir, 'tokens.ts'), buildTs(color, typography));
+  const scale = readJson<ScaleTokens>('scale.json');
+  writeFileSync(join(generatedDir, 'tokens.css'), buildCss(color, typography, scale));
+  writeFileSync(join(generatedDir, 'tokens.ts'), buildTs(color, typography, scale));
   console.log('Generated tokens.css and tokens.ts');
 }
 
