@@ -83,11 +83,7 @@ export async function createSession(
 ): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(now.getTime() + ttlHours * 60 * 60 * 1000);
-  await client.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [
-    hashToken(token),
-    userId,
-    expiresAt.toISOString(),
-  ]);
+  await client.query('SELECT auth_create_session($1, $2, $3)', [userId, hashToken(token), expiresAt.toISOString()]);
   return token;
 }
 
@@ -112,10 +108,10 @@ export async function login(
 }
 
 export async function resolveSession(client: SqlClient, token: string, now: Date = new Date()): Promise<string | null> {
-  const result = await client.query<{ user_id: string }>(
-    'SELECT user_id FROM sessions WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2',
-    [hashToken(token), now.toISOString()],
-  );
+  const result = await client.query<{ user_id: string | null }>('SELECT auth_resolve_session($1, $2) AS user_id', [
+    hashToken(token),
+    now.toISOString(),
+  ]);
   return result.rows[0]?.user_id ?? null;
 }
 

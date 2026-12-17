@@ -86,20 +86,27 @@ ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
 CREATE POLICY audit_log_tenant ON audit_log
   USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
--- Changes a membership role or adds a member. Only an owner or admin of the
+-- Changes a membership role or adds a member. The acting user is identified by a
+-- verified session token hash, never by the app.user_id setting, which the
+-- application role can set to any value. Only an owner or admin of the
 -- organization may call it. The caller must run with orgId = p_org so the
 -- write satisfies the membership policy.
-CREATE FUNCTION set_membership_role(p_org uuid, p_user uuid, p_role text)
+CREATE FUNCTION set_membership_role(p_token_hash text, p_org uuid, p_user uuid, p_role text)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_actor uuid;
 BEGIN
-  IF NOT EXISTS (
+  SELECT s.user_id INTO v_actor
+  FROM sessions s
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
+  IF v_actor IS NULL OR NOT EXISTS (
     SELECT 1 FROM memberships m
     WHERE m.org_id = p_org
-      AND m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+      AND m.user_id = v_actor
       AND m.role IN ('organization_owner', 'organization_admin')
   ) THEN
     RAISE EXCEPTION 'not authorized to change memberships' USING ERRCODE = '42501';
@@ -143,21 +150,49 @@ AS $$
   UPDATE sessions SET revoked_at = p_at WHERE token_hash = p_token_hash AND revoked_at IS NULL;
 $$;
 
-REVOKE EXECUTE ON FUNCTION set_membership_role(uuid, uuid, text) FROM PUBLIC;
+-- Creates a session row. The application role has no direct INSERT on sessions,
+-- so it cannot forge a session or read existing token hashes.
+CREATE FUNCTION auth_create_session(p_user uuid, p_token_hash text, p_expires timestamptz)
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (p_token_hash, p_user, p_expires);
+$$;
+
+-- Returns the user id for a live session, or NULL when the session is unknown,
+-- revoked, or expired.
+CREATE FUNCTION auth_resolve_session(p_token_hash text, p_now timestamptz)
+RETURNS uuid
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT s.user_id FROM sessions s
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > p_now
+  LIMIT 1;
+$$;
+
+REVOKE EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_lookup_user(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA public TO episode_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON organizations TO episode_app;
 -- Users: signup inserts a row and reads back its id. No direct read of password_hash.
 GRANT INSERT ON users TO episode_app;
 GRANT SELECT (id) ON users TO episode_app;
--- Sessions: create and resolve. Revocation goes through auth_revoke_session.
-GRANT SELECT, INSERT ON sessions TO episode_app;
+-- Sessions have no direct grants. Creation, resolution, and revocation all go
+-- through SECURITY DEFINER functions so token hashes are never readable.
 GRANT SELECT ON memberships TO episode_app;
 -- Audit entries are append-only for the application role.
 GRANT SELECT, INSERT ON audit_log TO episode_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO episode_app;
-GRANT EXECUTE ON FUNCTION set_membership_role(uuid, uuid, text) TO episode_app;
+GRANT EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_lookup_user(text) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) TO episode_app;
