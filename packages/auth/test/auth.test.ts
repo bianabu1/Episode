@@ -81,8 +81,9 @@ describe('sessions and membership', () => {
   });
 
   it('returns the membership role for the organization, and null outside it', async () => {
-    expect(await getMembership(db, orgId, userId)).toEqual({ organizationId: orgId, role: 'organization_admin' });
+    const token = await createSession(db, userId, TTL_HOURS, NOW);
+    expect(await getMembership(db, token, orgId, NOW)).toEqual({ organizationId: orgId, role: 'organization_admin' });
     const otherOrg = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('other', 'Other') RETURNING id")).rows[0]!.id;
-    expect(await getMembership(db, otherOrg, userId)).toBeNull();
+    expect(await getMembership(db, token, otherOrg, NOW)).toBeNull();
   });
 });

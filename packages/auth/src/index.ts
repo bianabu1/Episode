@@ -119,12 +119,17 @@ export async function revokeSession(client: SqlClient, token: string, now: Date 
   await client.query('SELECT auth_revoke_session($1, $2)', [hashToken(token), now.toISOString()]);
 }
 
-export async function getMembership(client: SqlClient, orgId: string, userId: string): Promise<Membership | null> {
+export async function getMembership(
+  client: SqlClient,
+  token: string,
+  orgId: string,
+  now: Date = new Date(),
+): Promise<Membership | null> {
   const result = await client.query<{ org_id: string; role: string }>(
-    'SELECT org_id, role FROM memberships WHERE org_id = $1 AND user_id = $2',
-    [orgId, userId],
+    'SELECT org_id, role FROM auth_list_memberships($1, $2)',
+    [hashToken(token), now.toISOString()],
   );
-  const row = result.rows[0];
+  const row = result.rows.find((r) => r.org_id === orgId);
   if (!row || !isOrgRole(row.role)) {
     return null;
   }

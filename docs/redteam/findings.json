@@ -57,14 +57,14 @@
       "target": "database/migrations/0001_identity_and_tenancy.sql (memberships, audit_log) and packages/db/src/index.ts (withTenantContext)",
       "category": "authz",
       "description": "Tenant isolation trusts app.org_id, which the episode_app role sets itself. Any SQL-capable runtime session can set app.org_id to a foreign org.",
-      "evidence": "Retest at fd2f323: a team_member of org B set app.org_id to org A and read org A's owner row from memberships. The same context inserted an audit_log row for org A with a victim actor id.",
+      "evidence": "Retest at fd2f323: a team_member of org B set app.org_id to org A and read org A's owner row from memberships. The same context inserted an audit_log row for org A with a victim actor id. Fix (ADR 0016, option A): episode_app has no direct grants on memberships or audit_log. Reads go through auth_list_memberships(token_hash, now) and writes through audit_append(token_hash, now, org, action, target), which resolves the actor from the live session and requires membership in the org. Covered by packages/db/test/db.test.ts. Awaiting independent retest.",
       "impact": "Cross-tenant disclosure of membership user ids and roles, and forged audit entries in other tenants.",
       "likelihood": "medium",
       "severity": "high",
       "proposed_fix": "Make tenant reads and audit writes go through SECURITY DEFINER functions that verify the session token and membership before acting. Drop direct SELECT on memberships and direct INSERT on audit_log for episode_app. Add a test where a non-member sets a foreign app.org_id.",
       "required_tests": ["packages/db/test/db.test.ts: foreign app.org_id returns no memberships and cannot insert audit rows"],
       "owner": "episode-dev",
-      "status": "open",
+      "status": "fixed_pending_retest",
       "exception": null,
       "retest": { "passed": false, "by": "security-review (independent retest)", "date": "2026-12-17" }
     }

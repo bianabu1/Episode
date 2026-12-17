@@ -205,6 +205,31 @@ AS $$
   WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > p_now;
 $$;
 
+-- Appends an audit entry for the live session's user. The actor comes from the
+-- token and the write requires membership in p_org, so a forged app.org_id
+-- cannot write into another tenant's log or attribute entries to another user.
+CREATE FUNCTION audit_append(p_token_hash text, p_now timestamptz, p_org uuid, p_action text, p_target text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor uuid;
+BEGIN
+  SELECT s.user_id INTO v_actor
+  FROM sessions s
+  JOIN memberships m ON m.user_id = s.user_id AND m.org_id = p_org
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > p_now
+  LIMIT 1;
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'not authorized to write audit entries' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO audit_log (org_id, actor_user_id, action, target) VALUES (p_org, v_actor, p_action, p_target);
+END
+$$;
+
+REVOKE EXECUTE ON FUNCTION audit_append(text, timestamptz, uuid, text, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_lookup_user(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) FROM PUBLIC;
@@ -219,14 +244,15 @@ GRANT INSERT ON users TO episode_app;
 GRANT SELECT (id) ON users TO episode_app;
 -- Sessions have no direct grants. Resolution, revocation, and membership listing
 -- go through SECURITY DEFINER functions so token hashes are never readable.
-GRANT SELECT ON memberships TO episode_app;
--- Audit entries are append-only for the application role.
-GRANT SELECT, INSERT ON audit_log TO episode_app;
+-- Memberships have no direct grants either: reads go through auth_list_memberships
+-- and writes through set_membership_role, both bound to a live session token.
+-- Audit log has no direct grants: entries are written through audit_append.
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO episode_app;
 GRANT EXECUTE ON FUNCTION set_membership_role(text, uuid, uuid, text) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_revoke_session(text, timestamptz) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_resolve_session(text, timestamptz) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_list_memberships(text, timestamptz) TO episode_app;
+GRANT EXECUTE ON FUNCTION audit_append(text, timestamptz, uuid, text, text) TO episode_app;
 
 -- Login-only role. Only the auth service connects as episode_auth. It can look up
 -- a password hash and create a session, and nothing else.

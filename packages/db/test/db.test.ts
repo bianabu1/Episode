@@ -43,25 +43,27 @@ describe('database migrations and tenant isolation', () => {
     expect(await migrate(db)).toEqual([]);
   });
 
-  it('hides every membership when no tenant context is set', async () => {
-    const rows = await withTenantContext(db, {}, async (tx) => (await tx.query('SELECT * FROM memberships')).rows);
-    expect(rows).toHaveLength(0);
+  it('denies the application role any direct read of memberships', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT user_id FROM memberships')),
+    ).rejects.toThrow(/permission denied/);
   });
 
-  it('shows only the active organization memberships, even for a forged user', async () => {
-    const rows = await withTenantContext(db, { orgId: orgB }, async (tx) =>
-      (await tx.query<{ user_id: string }>('SELECT user_id FROM memberships')).rows,
-    );
-    expect(rows.map((r) => r.user_id)).toEqual([userB]);
+  it('writes audit entries only as the session user, inside a org they belong to', async () => {
+    await withTenantContext(db, { orgId: orgA }, (tx) => recordAudit(tx, { tokenHash: tokenHashA, orgId: orgA, action: 'member.invite' }));
+    const rows = await db.query<{ org_id: string; actor_user_id: string }>('SELECT org_id, actor_user_id FROM audit_log');
+    expect(rows.rows).toEqual([{ org_id: orgA, actor_user_id: userA }]);
   });
 
-  it('keeps audit entries inside their own organization', async () => {
-    await recordAudit(db, { orgId: orgA, actorUserId: userA, action: 'member.invite' });
-    await recordAudit(db, { orgId: orgB, actorUserId: userB, action: 'member.invite' });
-    const rows = await withTenantContext(db, { orgId: orgB }, async (tx) =>
-      (await tx.query<{ org_id: string }>('SELECT org_id FROM audit_log')).rows,
-    );
-    expect(rows.map((r) => r.org_id)).toEqual([orgB]);
+  it('refuses an audit entry for a foreign org, even with a forged app.org_id', async () => {
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => recordAudit(tx, { tokenHash: tokenHashB, orgId: orgA, action: 'member.invite' })),
+    ).rejects.toThrow(/not authorized/);
+    await expect(
+      withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT org_id FROM audit_log')),
+    ).rejects.toThrow(/permission denied/);
+    const rows = await db.query('SELECT org_id FROM audit_log');
+    expect(rows.rows).toHaveLength(0);
   });
 
   it('rejects a membership role that is not in the blueprint role list', async () => {
@@ -136,7 +138,7 @@ describe('database migrations and tenant isolation', () => {
   });
 
   it('keeps audit entries append-only for the application role', async () => {
-    await recordAudit(db, { orgId: orgA, actorUserId: userA, action: 'member.invite' });
+    await withTenantContext(db, { orgId: orgA }, (tx) => recordAudit(tx, { tokenHash: tokenHashA, orgId: orgA, action: 'member.invite' }));
     await expect(
       withTenantContext(db, { orgId: orgA }, (tx) => tx.query('DELETE FROM audit_log WHERE org_id = $1', [orgA])),
     ).rejects.toThrow();

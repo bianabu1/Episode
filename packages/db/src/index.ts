@@ -53,13 +53,15 @@ export async function withTenantContext<T>(
   });
 }
 
+// Writes an audit entry through audit_append. The actor is taken from the session
+// token inside the database, so callers cannot attribute entries to another user.
 export async function recordAudit(
   client: SqlClient,
-  entry: { orgId: string; actorUserId: string | null; action: string; target?: string },
+  entry: { tokenHash: string; orgId: string; action: string; target?: string },
 ): Promise<void> {
-  await client.query('INSERT INTO audit_log (org_id, actor_user_id, action, target) VALUES ($1, $2, $3, $4)', [
+  await client.query('SELECT audit_append($1, now(), $2, $3, $4)', [
+    entry.tokenHash,
     entry.orgId,
-    entry.actorUserId,
     entry.action,
     entry.target ?? null,
   ]);
