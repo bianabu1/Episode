@@ -25,3 +25,9 @@ Agencies share a client account with client users. A client must see only one ac
 - The client-side read rules are not yet enforced on any content table. Phase 3 must call `client_access_allowed` before every client-facing read.
 - `client_grant_manager` reads `memberships`, which is FORCE RLS. Tests run as a superuser owner in PGlite, so the FORCE RLS path is not exercised. This is the same caveat as ADR 0016, to be verified on real Postgres under EP-0204.
 - The auth wrappers (`packages/auth`) for client grants are not yet added. They come with the API work in Phase 3.
+
+## Addendum: search_path hardening (RT-0010)
+
+Review of `da62f81` found that definer functions set `search_path = public`. PostgreSQL then still searches the session's temp schema first, so a caller's temp `memberships` or `sessions` could shadow the real tables. All 20 definer functions (0001 and 0002) now set `search_path = public, pg_temp`, with `pg_temp` last so `public` wins. A regression test confirms the grant is refused when temp shadows exist, and it fails without the fix.
+
+Also recorded as RT-0011 (LOW): under FORCE RLS, `client_grant_manager` can fail closed in production. This is deferred to real Postgres verification under EP-0204.

@@ -156,6 +156,40 @@
       "status": "closed",
       "exception": null,
       "retest": { "passed": true, "by": "security-review (independent retest at b2d9ec9; direct access denied, token-bound reads and creation verified)", "date": "2026-12-17" }
+    },
+    {
+      "id": "RT-0010",
+      "gate": "G2-phase-2",
+      "target": "database/migrations/0001_identity_and_tenancy.sql, database/migrations/0002_client_grants.sql (all SECURITY DEFINER functions)",
+      "category": "privilege-escalation",
+      "description": "SECURITY DEFINER functions used SET search_path = public without pg_temp, so a session's temp tables (named memberships or sessions) could shadow public tables and forge membership or session lookups.",
+      "evidence": "Independent review of da62f81 (rt-0205-review) confirmed in PGlite: planted temp memberships/sessions were used by grant_client_access. Fix: SET search_path = public, pg_temp on all 20 definer functions; regression test 'ignores session-local temp tables that shadow memberships and sessions inside definer functions' fails without the fix and passes with it.",
+      "impact": "A member of one org (or any authenticated user) could forge a membership to grant client access or read data in another org.",
+      "likelihood": "medium",
+      "severity": "high",
+      "proposed_fix": "Set search_path = public, pg_temp (pg_temp last) on every definer function, or revoke TEMP from PUBLIC.",
+      "required_tests": ["packages/db/test/db.test.ts: 'ignores session-local temp tables that shadow memberships and sessions inside definer functions'"],
+      "owner": "episode-dev",
+      "status": "fixed_pending_retest",
+      "exception": null,
+      "retest": null
+    },
+    {
+      "id": "RT-0011",
+      "gate": "G2-phase-2",
+      "target": "database/migrations/0002_client_grants.sql (client_grant_manager under FORCE RLS on memberships)",
+      "category": "availability",
+      "description": "Under FORCE RLS on memberships, client_grant_manager returns NULL unless app.org_id equals the target org, so legitimate grant calls can fail closed in production.",
+      "evidence": "Independent review of da62f81 (rt-0205-review, confidence 8). PGlite superuser bypasses RLS, so tests cannot show this; verification deferred to real Postgres under EP-0204.",
+      "impact": "Client grant management may be unavailable in production; no data exposure (fails closed).",
+      "likelihood": "medium",
+      "severity": "low",
+      "proposed_fix": "Run client_grant_manager as a definer owner that is not subject to FORCE RLS, or set app.org_id inside the function, and verify on real Postgres.",
+      "required_tests": ["EP-0204: real Postgres run of grant_client_access with FORCE RLS on memberships"],
+      "owner": "episode-dev",
+      "status": "open",
+      "exception": null,
+      "retest": null
     }
   ]
 }

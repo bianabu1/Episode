@@ -396,5 +396,18 @@ describe('database migrations and tenant isolation', () => {
     it('keeps the grant table closed to the application role', async () => {
       await expect(withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT id FROM client_grants'))).rejects.toThrow(/permission denied/);
     });
+
+    it('ignores session-local temp tables that shadow memberships and sessions inside definer functions', async () => {
+      const fakeToken = randomBytes(32).toString('hex');
+      await expect(
+        withTenantContext(db, { orgId: orgA }, async (tx) => {
+          await tx.query('CREATE TEMP TABLE sessions (token_hash text PRIMARY KEY, user_id uuid, expires_at timestamptz, revoked_at timestamptz)');
+          await tx.query('CREATE TEMP TABLE memberships (org_id uuid, user_id uuid, role text)');
+          await tx.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [fakeToken, userB]);
+          await tx.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [orgA, userB]);
+          return tx.query('SELECT grant_client_access($1, $2, $3, $4, now() + interval \'30 days\')', [fakeToken, orgA, userC, 'shadow']);
+        }),
+      ).rejects.toThrow(/not authorized to grant client access/);
+    });
   });
 });

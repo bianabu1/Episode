@@ -32,7 +32,7 @@ CREATE FUNCTION client_grant_manager(p_token_hash text, p_org uuid)
 RETURNS uuid
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT s.user_id
   FROM sessions s
@@ -48,7 +48,7 @@ CREATE FUNCTION client_grant_audit(p_org uuid, p_actor uuid, p_action text, p_ta
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_previous text;
@@ -66,7 +66,7 @@ CREATE FUNCTION grant_client_access(p_token_hash text, p_org uuid, p_client_user
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_actor uuid;
@@ -95,7 +95,7 @@ CREATE FUNCTION accept_client_grant(p_token_hash text, p_grant uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_user uuid;
@@ -120,7 +120,7 @@ CREATE FUNCTION revoke_client_access(p_token_hash text, p_org uuid, p_grant uuid
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_actor uuid;
@@ -144,7 +144,7 @@ CREATE FUNCTION auth_list_client_grants(p_token_hash text)
 RETURNS TABLE (grant_id uuid, agency_org_id uuid, client_account text, expires_at timestamptz, accepted boolean)
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT g.id, g.agency_org_id, g.client_account, g.expires_at, g.accepted_at IS NOT NULL
   FROM client_grants g
@@ -160,7 +160,7 @@ CREATE FUNCTION client_access_allowed(p_token_hash text, p_org uuid, p_account t
 RETURNS boolean
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1

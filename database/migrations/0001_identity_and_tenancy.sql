@@ -134,7 +134,7 @@ CREATE FUNCTION set_membership_role(p_token_hash text, p_org uuid, p_user uuid, 
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_actor uuid;
@@ -181,7 +181,7 @@ CREATE FUNCTION auth_lookup_user(p_email text)
 RETURNS TABLE (id uuid, password_hash text)
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT u.id, u.password_hash FROM users u WHERE u.email = p_email;
 $$;
@@ -192,7 +192,7 @@ CREATE FUNCTION auth_register_user(p_email text, p_password_hash text)
 RETURNS uuid
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   INSERT INTO users (email, password_hash) VALUES (p_email, p_password_hash) RETURNING id;
 $$;
@@ -204,7 +204,7 @@ CREATE FUNCTION auth_revoke_session(p_token_hash text)
 RETURNS void
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   UPDATE sessions SET revoked_at = now() WHERE token_hash = p_token_hash AND revoked_at IS NULL;
 $$;
@@ -215,7 +215,7 @@ CREATE FUNCTION auth_create_session(p_user uuid, p_token_hash text, p_expires ti
 RETURNS void
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (p_token_hash, p_user, p_expires);
 $$;
@@ -226,7 +226,7 @@ CREATE FUNCTION auth_resolve_session(p_token_hash text)
 RETURNS uuid
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT s.user_id FROM sessions s
   WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
@@ -239,7 +239,7 @@ CREATE FUNCTION auth_list_memberships(p_token_hash text)
 RETURNS TABLE (org_id uuid, role text)
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT m.org_id, m.role
   FROM memberships m
@@ -253,7 +253,7 @@ CREATE FUNCTION auth_list_organizations(p_token_hash text)
 RETURNS TABLE (id uuid, slug text, name text, role text)
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT o.id, o.slug, o.name, m.role
   FROM organizations o
@@ -269,7 +269,7 @@ CREATE FUNCTION create_organization(p_token_hash text, p_slug text, p_name text)
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_user uuid;
@@ -308,7 +308,7 @@ CREATE FUNCTION audit_append(p_token_hash text, p_org uuid, p_action text, p_tar
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_actor uuid;
@@ -331,7 +331,7 @@ CREATE FUNCTION invite_member(p_token_hash text, p_org uuid, p_user uuid, p_role
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_actor uuid;
@@ -365,7 +365,7 @@ CREATE FUNCTION auth_list_invitations(p_token_hash text)
 RETURNS TABLE (org_id uuid, role text, expires_at timestamptz)
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT i.org_id, i.role, i.expires_at
   FROM invitations i
@@ -380,7 +380,7 @@ CREATE FUNCTION accept_invitation(p_token_hash text, p_org uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_user uuid;
