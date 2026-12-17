@@ -128,6 +128,30 @@ describe('brand profile storage and access', () => {
     await expect(saveBrandProfile(db, { tokenHash: memberToken, orgId: orgA, body: profile('Nope') })).rejects.toThrow(/not authorized/);
   });
 
+  it('keeps the original verifier when a verified fact is unchanged, and re-attributes it when changed', async () => {
+    const admin = (await db.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('admin@example.com', 'x') RETURNING id")).rows[0]!.id;
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_admin')", [orgA, admin]);
+    const adminToken = await tokenFor(admin);
+
+    await saveBrandProfile(db, { tokenHash: ownerToken, orgId: orgA, body: profile('Stable') });
+    const first = await loadLatestBrandProfile(db, { tokenHash: ownerToken, orgId: orgA });
+    const firstFact = first?.body.positioning;
+    expect(firstFact?.status === 'verified' && firstFact.verifiedBy).toBe(owner);
+
+    await saveBrandProfile(db, { tokenHash: adminToken, orgId: orgA, body: profile('Stable') });
+    const unchanged = (await loadLatestBrandProfile(db, { tokenHash: adminToken, orgId: orgA }))?.body.positioning;
+    expect(unchanged).toEqual(firstFact);
+
+    const reSourced = { ...profile('Stable'), positioning: { ...verifiedFact('Stable'), provenance: { source: 'user' as const, sourceRef: 'doc-2', capturedAt: '2025-01-03T00:00:00.000Z' } } };
+    await saveBrandProfile(db, { tokenHash: adminToken, orgId: orgA, body: reSourced });
+    const reSourcedFact = (await loadLatestBrandProfile(db, { tokenHash: adminToken, orgId: orgA }))?.body.positioning;
+    expect(reSourcedFact?.status === 'verified' && reSourcedFact.verifiedBy).toBe(admin);
+
+    await saveBrandProfile(db, { tokenHash: adminToken, orgId: orgA, body: profile('Changed') });
+    const changed = (await loadLatestBrandProfile(db, { tokenHash: adminToken, orgId: orgA }))?.body.positioning;
+    expect(changed?.status === 'verified' && changed.verifiedBy).toBe(admin);
+  });
+
   it('does not grant the brand functions to PUBLIC', async () => {
     const result = await db.query<{ granted: boolean }>(
       "SELECT has_function_privilege('public', 'brand_profile_save(text, uuid, jsonb, text)', 'EXECUTE') AS granted",

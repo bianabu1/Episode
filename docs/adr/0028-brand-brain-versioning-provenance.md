@@ -18,7 +18,7 @@ EP-0304 stores the brand profile that every agent reads. Blueprint Part 9 requir
 
 ## Consequences
 
-- Known limitation: a save re-stamps every verified fact to the saving editor, including facts the editor did not change. The recorded verifier therefore means "last saver", not "original verifier". Preserving the original attribution for unchanged facts is a follow-up decision for the owner.
+- Attribution on save: a verified fact whose value and provenance are unchanged keeps the verifier and timestamp recorded when it was first verified. A new or changed verified fact (value or provenance) is attributed to the saving editor and the database clock. This follows owner decision A.
 - The brand table has RLS enabled but not forced. The table owner bypasses it, so the explicit `org_id` filters in the functions are the isolation control. Forcing RLS needs a change to the function owner and is tracked with EP-0204.
 - Tests run on PGlite as superuser. Grants and RLS enforcement are checked by reading the migration and the `has_function_privilege` test, not by a real `episode_app` connection. This is verified again at EP-0204.
 - The reader rule is a denylist (everything except `client_viewer`). A future role is readable by default. Flip it to an allowlist if that is not wanted.

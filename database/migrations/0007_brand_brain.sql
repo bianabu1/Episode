@@ -63,6 +63,7 @@ AS $$
 DECLARE
   v_actor uuid;
   v_version integer;
+  v_previous_body jsonb;
   v_previous text;
   v_body jsonb;
 BEGIN
@@ -70,19 +71,35 @@ BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not authorized to edit the brand profile' USING ERRCODE = '42501';
   END IF;
-  -- A fact marked verified is attributed to the authenticated editor and the database
-  -- clock, never to values the client supplied, so attribution cannot be forged.
+  SELECT body INTO v_previous_body
+  FROM brand_profile_versions
+  WHERE org_id = p_org
+  ORDER BY version DESC
+  LIMIT 1;
+  -- A verified fact whose value and provenance are unchanged keeps the verifier recorded
+  -- when it was first verified. A new or changed verified fact is attributed to the
+  -- authenticated editor and the database clock. Client-supplied verifier fields are never stored.
   SELECT COALESCE(jsonb_object_agg(
     f.key,
     CASE WHEN f.value->>'status' = 'verified'
-      THEN jsonb_set(
-             jsonb_set(f.value, '{verifiedBy}', to_jsonb(v_actor::text)),
-             '{verifiedAt}', to_jsonb(to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))
+      THEN CASE
+        WHEN prev.value->>'status' = 'verified'
+             AND prev.value->'value' = f.value->'value'
+             AND prev.value->'provenance' = f.value->'provenance'
+             AND prev.value ? 'verifiedBy' AND prev.value ? 'verifiedAt'
+          THEN jsonb_set(
+                 jsonb_set(f.value, '{verifiedBy}', prev.value->'verifiedBy'),
+                 '{verifiedAt}', prev.value->'verifiedAt')
+        ELSE jsonb_set(
+               jsonb_set(f.value, '{verifiedBy}', to_jsonb(v_actor::text)),
+               '{verifiedAt}', to_jsonb(to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))
+      END
       ELSE f.value
     END
   ), '{}'::jsonb)
   INTO v_body
-  FROM jsonb_each(p_body) AS f;
+  FROM jsonb_each(p_body) AS f
+  LEFT JOIN jsonb_each(COALESCE(v_previous_body, '{}'::jsonb)) AS prev ON prev.key = f.key;
   -- RLS is enabled but not forced, so the table owner bypasses it; the explicit org_id filters below are the isolation control.
   v_previous := current_setting('app.org_id', true);
   PERFORM set_config('app.org_id', p_org::text, true);
