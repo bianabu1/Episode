@@ -76,14 +76,17 @@ export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, 
   // only, so one IP cannot spray guesses across many accounts. Per-account brute force
   // is handled by the database lockout in packages/auth.
   app.register(async (scoped) => {
-    // cache is a plugin-level option in @fastify/rate-limit; route-level config cannot set it.
-    await scoped.register(rateLimit, { global: false, cache: 50_000 });
-    const registerLimit = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
+    await scoped.register(rateLimit, { global: false });
+    const registerLimit = {
+      config: { rateLimit: { max: 30, timeWindow: '1 minute', cache: 50_000 } },
+    };
     const loginLimit = {
       config: {
         rateLimit: {
           max: 60,
           timeWindow: '1 minute',
+          // Larger LRU than the default, since keys are one per client IP.
+          cache: 50_000,
           keyGenerator: (request: FastifyRequest) => loginRateKey(request.ip),
         },
       },
