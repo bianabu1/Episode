@@ -50,6 +50,11 @@ function sessionCookie(token: string, maxAgeSeconds: number, config: AppConfig):
 
 // Registers identity endpoints. Every database call goes through the auth
 // package, which resolves identity from the session token inside the database.
+// An IPv6 client controls a whole /64 of addresses, so its rate limit applies per /64.
+function loginRateKey(ip: string): string {
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+}
+
 export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, config: AppConfig): void {
   const requireSession = createSessionGuard(client);
 
@@ -66,6 +71,7 @@ export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, 
           timeWindow: '1 minute',
           // Larger LRU than the default, since keys are now one per client IP.
           cache: 50_000,
+          keyGenerator: (request: FastifyRequest) => loginRateKey(request.ip),
         },
       },
     };

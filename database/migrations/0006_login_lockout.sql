@@ -42,10 +42,8 @@ DECLARE
 BEGIN
   DELETE FROM login_lockouts WHERE window_start < now() - interval '1 day';
 
-  INSERT INTO login_lockouts (email) VALUES (p_email) ON CONFLICT (email) DO NOTHING;
-
-  SELECT l.failed_count, l.window_start INTO v_count, v_start
-  FROM login_lockouts l WHERE l.email = p_email FOR UPDATE;
+  INSERT INTO login_lockouts (email) VALUES (p_email) ON CONFLICT (email) DO UPDATE SET failed_count = login_lockouts.failed_count
+  RETURNING failed_count, window_start INTO v_count, v_start;
 
   IF v_start < now() - interval '15 minutes' THEN
     v_count := 0;
