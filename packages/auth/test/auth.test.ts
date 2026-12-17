@@ -3,9 +3,11 @@ import { migrate } from '@episode/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AuthError,
+  createOrganization,
   createSession,
   getMembership,
   hashPassword,
+  listOrganizations,
   login,
   registerUser,
   resolveSession,
@@ -85,5 +87,38 @@ describe('sessions and membership', () => {
     expect(await getMembership(db, token, orgId)).toEqual({ organizationId: orgId, role: 'organization_admin' });
     const otherOrg = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('other', 'Other') RETURNING id")).rows[0]!.id;
     expect(await getMembership(db, token, otherOrg)).toBeNull();
+  });
+
+  it('gives the same generic error for a duplicate email, so registration cannot enumerate users (RT-0005)', async () => {
+    await expect(registerUser(db, 'owner@example.com', PASSWORD)).rejects.toMatchObject({
+      code: 'registration_failed',
+      message: 'Registration could not be completed.',
+    });
+  });
+
+  it('creates an organization for the token owner and lists it with the owner role', async () => {
+    const token = await createSession(db, userId, TTL_HOURS, NOW);
+    const newOrgId = await createOrganization(db, token, 'beta', 'Beta');
+    const orgs = await listOrganizations(db, token);
+    expect(orgs).toEqual(
+      expect.arrayContaining([
+        { id: newOrgId, slug: 'beta', name: 'Beta', role: 'organization_owner' },
+        { id: orgId, slug: 'acme', name: 'Acme', role: 'organization_admin' },
+      ]),
+    );
+  });
+
+  it('gives a generic error for a duplicate organization slug', async () => {
+    const token = await createSession(db, userId, TTL_HOURS, NOW);
+    await expect(createOrganization(db, token, 'acme', 'Duplicate')).rejects.toMatchObject({
+      code: 'organization_failed',
+    });
+  });
+
+  it('lists nothing and refuses to create for a token that is not live', async () => {
+    const dead = await createSession(db, userId, TTL_HOURS, NOW);
+    await revokeSession(db, dead);
+    expect(await listOrganizations(db, dead)).toEqual([]);
+    await expect(createOrganization(db, dead, 'gamma', 'Gamma')).rejects.toThrow(/not authorized/);
   });
 });

@@ -19,7 +19,7 @@ Findings:
 
 1. **RT-0005.** `episode_app` no longer has `INSERT` on `users` or `SELECT (id)` on `users`. Registration goes through `auth_register_user(p_email, p_password_hash)`, a SECURITY DEFINER function granted only to `episode_auth`.
 2. **RT-0006.** `p_now` was removed from `auth_resolve_session`, `auth_revoke_session`, `auth_list_memberships`, and `audit_append`. They use `now()`. `createSession` and `login` still take a time, because they set the expiry. Their stored value is written by the login role.
-3. **RT-0009.** `organizations_select` now uses `id = NULLIF(current_setting('app.org_id', true), '')::uuid`. With no org context, nothing is visible.
+3. **RT-0009.** Superseded by the membership-scoped design below ("Org access"). The earlier `app.org_id` policy did not stop cross-org reads.
 4. **RT-0007 exception.** Recorded in [findings.json](../redteam/findings.json):
    - `approver`: bburish (not the owner, as the gate requires)
    - `expires`: 2027-02-15 (60 days)
@@ -32,8 +32,7 @@ Findings:
 
 ## Consequences
 
-- **Org creation.** `episode_app` can no longer `INSERT ... RETURNING` into `organizations`, because the new row is not visible under the caller's `app.org_id`. A SECURITY DEFINER `create_organization` function is needed before the API can create organizations. Tracked as a follow-up.
-- **Residual enumeration (RT-0005).** The duplicate-email error from `auth_register_user` and the foreign-key error from `invite_member` still reveal whether an email or a user id exists. The application must return generic messages on these paths. Tracked for the API layer.
+- **Org access (RT-0009, fixed, pending independent retest).** `episode_app` has no direct grants on `organizations`. Reads go through `auth_list_organizations(token_hash)`, which returns only the organizations the token's user belongs to. Creation goes through `create_organization(token_hash, slug, name)`, which makes the caller the owner, writes the owner membership and an `organization.created` audit entry, and rejects revoked or expired tokens. This resolves the earlier owner question: org names and slugs are scoped to members, not public. The RT-0009 record stays `fixed_pending_retest` until a fresh reviewer retests it.
+- **Residual enumeration (RT-0005).** Registration and org creation now return generic errors on unique violations (`registration_failed`, `organization_failed`). The foreign-key error from `invite_member` still reveals whether a user id exists. It is not yet mapped to a generic error. Tracked for the invitation API.
 - **Migration 0001 edited in place.** This is safe only because it has not run on real Postgres. Once it runs, any change needs a new migration file.
-- **RT-0009 residual (owner decision needed).** The policy checks only the active `app.org_id`, not membership. A caller who can set `app.org_id` to another org's id can read that org's name and slug. This is the same class as RT-0004. It is acceptable only if org names and slugs are public. The owner must confirm this. If not, scope the SELECT policy to the caller's memberships.
 - **RT-0007 stays open.** The exception expires on 2027-02-15. Before that date, EP-0204 must verify the role setup on real Postgres and `assertLeastPrivilegeConnection` must be called from API startup.

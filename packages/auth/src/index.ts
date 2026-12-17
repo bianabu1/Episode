@@ -60,14 +60,59 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+// Unique violations are reported with a generic message so a caller cannot tell
+// whether an email is already registered (RT-0005).
 export async function registerUser(client: SqlClient, email: string, password: string): Promise<string> {
   const hash = await hashPassword(password);
-  const result = await client.query<{ auth_register_user: string }>('SELECT auth_register_user($1, $2)', [
-    normalizeEmail(email),
-    hash,
-  ]);
-  return result.rows[0]!.auth_register_user;
+  try {
+    const result = await client.query<{ auth_register_user: string }>('SELECT auth_register_user($1, $2)', [
+      normalizeEmail(email),
+      hash,
+    ]);
+    return result.rows[0]!.auth_register_user;
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new AuthError('registration_failed', 'Registration could not be completed.');
+    }
+    throw error;
+  }
 }
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
+}
+
+export interface OrganizationSummary {
+  id: string;
+  slug: string;
+  name: string;
+  role: OrgRole;
+}
+
+export async function listOrganizations(client: SqlClient, token: string): Promise<OrganizationSummary[]> {
+  const result = await client.query<{ id: string; slug: string; name: string; role: string }>(
+    'SELECT id, slug, name, role FROM auth_list_organizations($1)',
+    [hashToken(token)],
+  );
+  return result.rows.filter((r) => isOrgRole(r.role)).map((r) => ({ ...r, role: r.role as OrgRole }));
+}
+
+export async function createOrganization(client: SqlClient, token: string, slug: string, name: string): Promise<string> {
+  try {
+    const result = await client.query<{ create_organization: string }>('SELECT create_organization($1, $2, $3)', [
+      hashToken(token),
+      slug,
+      name,
+    ]);
+    return result.rows[0]!.create_organization;
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new AuthError('organization_failed', 'Organization could not be created.');
+    }
+    throw error;
+  }
+}
+
 
 // Opaque tokens: 32 random bytes to the client, SHA-256 hash stored. A database
 // leak therefore does not expose usable session tokens.

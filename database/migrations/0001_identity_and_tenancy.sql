@@ -118,14 +118,12 @@ ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
 CREATE POLICY audit_log_tenant ON audit_log
   USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
--- The application role sees only the active organization, so one tenant cannot
--- read another's name or slug (RT-0009). Creating organizations is open, and
--- updates and deletes are limited to the active organization by grants.
+-- The application role has no direct access to organizations. Reads go through
+-- auth_list_organizations and creation through create_organization, both bound to
+-- a live session token. A forged app.org_id cannot reveal another organization's
+-- name or slug (RT-0009). RLS stays enabled without FORCE, so the table owner
+-- (the definer of those functions) is not blocked by it.
 ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
-CREATE POLICY organizations_select ON organizations FOR SELECT
-  USING (id = NULLIF(current_setting('app.org_id', true), '')::uuid);
-CREATE POLICY organizations_insert ON organizations FOR INSERT WITH CHECK (true);
 
 -- Changes a membership role or adds a member. The acting user is identified by a
 -- verified session token hash, never by the app.user_id setting, which the
@@ -249,6 +247,55 @@ AS $$
   WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
 $$;
 
+-- Organizations the user behind a live token belongs to. A forged app.org_id
+-- cannot widen this list.
+CREATE FUNCTION auth_list_organizations(p_token_hash text)
+RETURNS TABLE (id uuid, slug text, name text, role text)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT o.id, o.slug, o.name, m.role
+  FROM organizations o
+  JOIN memberships m ON m.org_id = o.id
+  JOIN sessions s ON s.user_id = m.user_id
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
+  ORDER BY o.name;
+$$;
+
+-- Creates an organization owned by the user behind a live token, with the owner
+-- membership and an audit entry written in the same transaction.
+CREATE FUNCTION create_organization(p_token_hash text, p_slug text, p_name text)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user uuid;
+  v_org uuid;
+  v_previous text;
+BEGIN
+ SELECT s.user_id INTO v_user
+  FROM sessions s
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'not authorized to create organizations' USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO organizations (slug, name) VALUES (p_slug, p_name) RETURNING id INTO v_org;
+  -- memberships and audit_log are forced under RLS, so the new org must be the
+  -- active one while they are written. The previous value is restored after.
+  v_previous := current_setting('app.org_id', true);
+  PERFORM set_config('app.org_id', v_org::text, true);
+  INSERT INTO memberships (org_id, user_id, role) VALUES (v_org, v_user, 'organization_owner');
+  INSERT INTO audit_log (org_id, actor_user_id, action, target)
+  VALUES (v_org, v_user, 'organization.created', v_org::text);
+  PERFORM set_config('app.org_id', COALESCE(v_previous, ''), true);
+  RETURN v_org;
+END;
+$$;
+
 -- Appends an audit entry for the live session's user. The actor comes from the
 -- token and the write requires membership in p_org, so a forged app.org_id
 -- cannot write into another tenant's log or attribute entries to another user.
@@ -358,11 +405,12 @@ REVOKE EXECUTE ON FUNCTION auth_revoke_session(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_create_session(uuid, text, timestamptz) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_resolve_session(text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auth_list_memberships(text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION auth_list_organizations(text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION create_organization(text, text, text) FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA public TO episode_app;
--- No UPDATE or DELETE: org_id is caller-controlled, so the runtime role must not
--- change or remove organizations it does not own (RT-0004 retest).
-GRANT SELECT, INSERT ON organizations TO episode_app;
+-- No direct grants on organizations (RT-0004, RT-0009). Reads and creation go
+-- through the token-bound functions below.
 -- Users have no direct grants for episode_app. Signup goes through auth_register_user
 -- so ids cannot be listed (RT-0005), and password_hash is never readable.
 -- Sessions have no direct grants. Resolution, revocation, and membership listing
@@ -379,6 +427,8 @@ GRANT EXECUTE ON FUNCTION audit_append(text, uuid, text, text) TO episode_app;
 GRANT EXECUTE ON FUNCTION invite_member(text, uuid, uuid, text) TO episode_app;
 GRANT EXECUTE ON FUNCTION auth_list_invitations(text) TO episode_app;
 GRANT EXECUTE ON FUNCTION accept_invitation(text, uuid) TO episode_app;
+GRANT EXECUTE ON FUNCTION auth_list_organizations(text) TO episode_app;
+GRANT EXECUTE ON FUNCTION create_organization(text, text, text) TO episode_app;
 
 -- Login-only role. Only the auth service connects as episode_auth. It can look up
 -- a password hash, register a user, and create a session, and nothing else.

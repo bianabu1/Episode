@@ -284,15 +284,33 @@ describe('database migrations and tenant isolation', () => {
     ).rejects.toThrow(/permission denied/);
   });
 
-  it('hides other organizations from the application role unless they are the active one (RT-0009)', async () => {
-    const rows = await withTenantContext(db, { orgId: orgA }, (tx) =>
-      tx.query<{ name: string }>('SELECT name FROM organizations'),
+  it('denies direct reads of organizations to the application role (RT-0009)', async () => {
+    await expect(withTenantContext(db, { orgId: orgA }, (tx) => tx.query('SELECT name FROM organizations'))).rejects.toThrow(
+      /permission denied/,
     );
-    expect(rows.rows).toEqual([{ name: 'A' }]);
   });
 
-  it('shows no organizations when the transaction has no org context (RT-0009)', async () => {
-    const rows = await withTenantContext(db, {}, (tx) => tx.query('SELECT name FROM organizations'));
-    expect(rows.rows).toHaveLength(0);
+  it('lists only the organizations behind a live token, even under a forged org context (RT-0009)', async () => {
+    const rows = await withTenantContext(db, { orgId: orgB }, (tx) =>
+      tx.query<{ name: string; role: string }>('SELECT name, role FROM auth_list_organizations($1)', [tokenHashA]),
+    );
+    expect(rows.rows).toEqual([{ name: 'A', role: 'organization_owner' }]);
+  });
+
+  it('creates an organization with the caller as owner and an audit entry (RT-0009)', async () => {
+    const newId = await withTenantContext(db, {}, async (tx) =>
+      (await tx.query<{ create_organization: string }>('SELECT create_organization($1, $2, $3)', [tokenHashA, 'org-c', 'C']))
+        .rows[0]!.create_organization,
+    );
+    const membership = await db.query<{ role: string }>('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [newId, userA]);
+    expect(membership.rows).toEqual([{ role: 'organization_owner' }]);
+    const audit = await db.query<{ action: string }>('SELECT action FROM audit_log WHERE org_id = $1', [newId]);
+    expect(audit.rows).toEqual([{ action: 'organization.created' }]);
+  });
+
+  it('refuses to create an organization for a revoked token', async () => {
+    await expect(
+      withTenantContext(db, {}, (tx) => tx.query("SELECT create_organization($1, 'org-d', 'D')", [randomBytes(32).toString('hex')])),
+    ).rejects.toThrow(/not authorized to create organizations/);
   });
 });
