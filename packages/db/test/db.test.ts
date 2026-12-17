@@ -152,6 +152,15 @@ describe('database migrations and tenant isolation', () => {
     ).rejects.toThrow();
   });
 
+  it('does not let one organization rename or delete another', async () => {
+    await withTenantContext(db, { orgId: orgA }, (tx) =>
+      tx.query("UPDATE organizations SET name = 'pwned' WHERE id = $1", [orgB]),
+    );
+    await withTenantContext(db, { orgId: orgA }, (tx) => tx.query('DELETE FROM organizations WHERE id = $1', [orgB]));
+    const rows = await db.query<{ name: string }>('SELECT name FROM organizations WHERE id = $1', [orgB]);
+    expect(rows.rows).toEqual([{ name: 'B' }]);
+  });
+
   it('does not let the application role forge a session or read existing token hashes', async () => {
     await expect(
       withTenantContext(db, { orgId: orgA, userId: userB }, (tx) =>

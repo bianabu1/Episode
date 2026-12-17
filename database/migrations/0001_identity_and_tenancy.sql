@@ -86,6 +86,19 @@ ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
 CREATE POLICY audit_log_tenant ON audit_log
   USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
+-- Organizations can be listed and created by the application role. Updates and
+-- deletes are limited to the active organization so one tenant cannot rename or
+-- remove another.
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
+CREATE POLICY organizations_select ON organizations FOR SELECT USING (true);
+CREATE POLICY organizations_insert ON organizations FOR INSERT WITH CHECK (true);
+CREATE POLICY organizations_update ON organizations FOR UPDATE
+  USING (id = NULLIF(current_setting('app.org_id', true), '')::uuid)
+  WITH CHECK (id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+CREATE POLICY organizations_delete ON organizations FOR DELETE
+  USING (id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+
 -- Changes a membership role or adds a member. The acting user is identified by a
 -- verified session token hash, never by the app.user_id setting, which the
 -- application role can set to any value. Only an owner or admin of the
