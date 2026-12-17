@@ -9,7 +9,7 @@ An independent read-only review of EP-0206 (`redteam-ep0206`) found no CRITICAL 
 ## Decision
 
 1. **Runtime revoke (RT-0012).** `platform_revoke_session(token_hash)` sets `revoked_at`, writes `platform.session_revoked`, and is granted only to `episode_auth`.
-2. **Break-glass rate limit (RT-0013).** A break-glass request is refused (SQLSTATE 53400) when the identity already holds two break-glass grants on the same organization in the last 24 hours, or when the organization already has four in that window.
+2. **Break-glass rate limit (RT-0013).** A break-glass request is refused (SQLSTATE 53400) when the identity already holds two break-glass grants on the same organization in the last 24 hours, or when the organization already has four in that window. The count and insert run under a transaction advisory lock keyed on the organization, so concurrent requests cannot both pass the count. This was found by the retest (RT-0013 was PARTIAL before the lock).
 3. **Audited mint (RT-0015).** `platform_create_session` writes `platform.session_created`. Trust in `episode_auth` remains by design, and every mint is now recorded.
 4. **Triggers always fire (RT-0014).** The audit triggers from ADR 0020 use `ENABLE ALWAYS`, so they still fire under `session_replication_role = replica`. Comments no longer claim more than the triggers enforce. Production must keep the table owner separate from runtime roles, because the owner can still run `ALTER TABLE` to drop a trigger.
 5. **Tenant-visible reads (RT-0016).** Each `platform_view_organization` call writes a `client_grant_audit` row in the tenant log that names the platform identity. `platform_list_granted_organizations` is audited as `tenant.list` and is now a plpgsql function.

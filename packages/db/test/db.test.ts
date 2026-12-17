@@ -560,6 +560,8 @@ describe('database migrations and tenant isolation', () => {
       await db.query('SET session_replication_role = replica');
       try {
         await expect(db.query("UPDATE platform_audit_log SET action = 'forged'")).rejects.toThrow(/append-only/);
+        await expect(db.query('DELETE FROM platform_audit_log')).rejects.toThrow(/append-only/);
+        await expect(db.query('TRUNCATE platform_audit_log')).rejects.toThrow(/append-only/);
       } finally {
         await db.query('SET session_replication_role = origin');
       }

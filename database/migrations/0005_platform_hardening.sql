@@ -79,6 +79,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = p_org) THEN
     RAISE EXCEPTION 'unknown organization' USING ERRCODE = 'P0002';
   END IF;
+  -- Serialise break-glass per organisation so concurrent requests cannot both pass the count (RT-0013).
+  PERFORM pg_advisory_xact_lock(hashtext('break_glass:' || p_org::text));
   IF (SELECT count(*) FROM support_access_grants g
       WHERE g.kind = 'break_glass' AND g.identity_id = v_actor AND g.org_id = p_org
         AND g.created_at > now() - interval '24 hours') >= 2 THEN
