@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  contentLanguageSchema,
+  languageGlossariesSchema,
+  languageVoicesSchema,
+  targetLocalesSchema,
+} from '../content-language/content-language.ts';
 
 // Brand Brain (EP-0304). Every profile field is a fact. A fact is either verified
 // by a named user or inferred by a model with a confidence score. The two shapes
@@ -103,6 +109,12 @@ export const brandProfileSchema = z
     artDirection: textFact.optional(),
     motionPrinciples: listFact.optional(),
     audioIdentity: textFact.optional(),
+    // Multilingual content (EP-0304b). Per-language entries live inside one
+    // top-level fact so the SQL stamps the whole facet with its verifier.
+    contentLanguage: factSchema(contentLanguageSchema).optional(),
+    targetLocales: factSchema(targetLocalesSchema).optional(),
+    glossaries: factSchema(languageGlossariesSchema).optional(),
+    languageVoices: factSchema(languageVoicesSchema).optional(),
   })
   .strict();
 
