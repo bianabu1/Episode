@@ -80,6 +80,17 @@ describe('campaign routes', () => {
     expect(res.statusCode).toBe(401);
   });
 
+  it('lists client accounts for agency members and hides them from outsiders', async () => {
+    const accountsUrl = `/organizations/${orgId}/accounts`;
+    const member = await app.inject({ method: 'GET', url: accountsUrl, headers: { cookie: creatorCookie } });
+    expect(member.statusCode).toBe(200);
+    expect(member.json<{ accounts: { accountId: string }[] }>().accounts.map((a) => a.accountId)).toEqual([accountId]);
+
+    const outsider = await app.inject({ method: 'GET', url: accountsUrl, headers: { cookie: outsiderCookie } });
+    expect(outsider.statusCode).toBe(404);
+    expect(outsider.body).not.toContain(accountId);
+  });
+
   it('creates, lists, reads, edits and transitions a campaign for a member', async () => {
     const created = await app.inject({ method: 'POST', url: campaignsUrl(), headers: { cookie: creatorCookie }, payload: campaignBody() });
     expect(created.statusCode).toBe(201);
