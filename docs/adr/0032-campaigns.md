@@ -10,14 +10,14 @@ EP-0306 turns a converted brief into a managed campaign: objective, strategy, pl
 
 ## Decision
 
-- **Lifecycle.** `status` takes six values: `draft`, `in_review`, `approved`, `active`, `paused`, `completed`. `transition_campaign` allows only these moves: `draft` to `in_review`, `in_review` to `draft` or `approved`, `approved` to `active` or `draft`, `active` to `paused` or `completed`, `paused` to `active` or `completed`. Any other move fails with `22023`.
+- **Lifecycle.** `status` takes six values: `draft`, `in_review`, `approved`, `active`, `paused`, `completed`. `transition_campaign` allows only these moves: `draft` to `in_review`, `in_review` to `draft` or `approved`, `approved` to `active`, `active` to `paused` or `completed`, `paused` to `active` or `completed`. Any other move fails with `22023`.
 - **Four-eyes approval.** The approver must not be the user who requested review (`review_requested_by`). A refusal fails with `42501`. This applies to single-person agencies too, so they cannot self-approve.
 - **Editing.** `update_campaign` requires `expected_version` and fails with `P0409` on mismatch, so concurrent edits cannot overwrite each other. Completed campaigns are read-only (`55000`). Content changes to a campaign that is `in_review` or `approved` reset it to `draft`, including budget changes. A save with no changes keeps the approval.
 - **Owner.** The owner must be an agency member (seven allowlisted roles, as in ADR 0031). A new campaign defaults its owner to its creator.
 - **Immutable identity.** A trigger blocks changes to `org_id`, `account_id`, `brief_id`, `created_by` and `created_at`. Campaigns are never deleted through the API.
 - **Authorization.** As in ADR 0031, every public function takes the session token hash, resolves the user from `sessions`, and reads `memberships` after setting `app.org_id`. Helpers are not granted to `episode_app`. Public functions are `SECURITY DEFINER` with a fixed `search_path`, and EXECUTE is revoked from PUBLIC.
 - **Validation.** Zod schemas in `campaign-schema.ts` check platforms (10-value allowlist, at most 10 entries, deduplicated), currency (three uppercase letters), budget (whole cents, 0 to 1e11), dates (real calendar dates, end not before start), and content language (ADR 0030).
-- **Audit.** Each write goes through `client_grant_audit` (ADR 0002), with the actions `campaign.created`, `campaign.updated` and `campaign.transitioned`.
+- **Audit.** Each write goes through `client_grant_audit` (ADR 0002), with the actions `campaign.created`, `campaign.updated` and `campaign.status_changed` (the detail is `from->to`).
 
 ## Consequences
 
