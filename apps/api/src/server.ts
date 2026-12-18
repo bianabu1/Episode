@@ -4,6 +4,8 @@ import type { AppConfig } from '@episode/config';
 import type { SqlClient } from '@episode/db';
 import { registerAccountRoutes } from './briefs/account-routes.ts';
 import { registerCampaignRoutes } from './campaigns/campaign-routes.ts';
+import { registerAssetRoutes } from './assets/asset-routes.ts';
+import { createMemoryAssetStorage, type AssetScanner, type AssetStorage } from './assets/asset-storage.ts';
 import { registerIdentityRoutes } from './identity-routes.ts';
 
 export interface BuildServerOptions {
@@ -13,13 +15,23 @@ export interface BuildServerOptions {
   readinessChecks?: Array<() => Promise<void>>;
   // When provided, identity endpoints are registered against this client.
   db?: SqlClient;
+  // Defaults to in-memory storage, which is not durable. A durable adapter is required in production.
+  assetStorage?: AssetStorage;
+  // Without a scanner, uploads stay pending and cannot be downloaded (fail closed).
+  assetScanner?: AssetScanner;
 }
 
 // Caller-supplied IDs are accepted only in a safe shape, so logs cannot be
 // flooded with arbitrary strings.
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
-export function buildServer({ config, readinessChecks = [], db }: BuildServerOptions): FastifyInstance {
+export function buildServer({
+  config,
+  readinessChecks = [],
+  db,
+  assetStorage = createMemoryAssetStorage(),
+  assetScanner,
+}: BuildServerOptions): FastifyInstance {
   const app = Fastify({
     logger:
       config.NODE_ENV === 'test'
@@ -90,6 +102,7 @@ export function buildServer({ config, readinessChecks = [], db }: BuildServerOpt
     registerIdentityRoutes(app, db, config);
     registerCampaignRoutes(app, db);
     registerAccountRoutes(app, db);
+    registerAssetRoutes(app, db, { storage: assetStorage, scanner: assetScanner });
   }
 
   return app;

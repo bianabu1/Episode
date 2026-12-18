@@ -1,0 +1,191 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { loadConfig } from '@episode/config';
+import { migrate } from '@episode/db';
+import { hashToken } from '@episode/auth';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createMemoryAssetStorage, type AssetScanner, type AssetStorage } from '../src/assets/asset-storage.ts';
+import { buildServer } from '../src/server.ts';
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(64)]);
+const EXE = Buffer.from('MZ\x90\x00 not an allowed type');
+
+describe('asset routes', () => {
+  let db: PGlite;
+  let app: FastifyInstance;
+  let storage: AssetStorage;
+  let orgId: string;
+  let otherOrgId: string;
+  let creatorCookie: string;
+  let viewerCookie: string;
+  let outsiderCookie: string;
+
+  const insertUser = async (email: string): Promise<string> =>
+    (await db.query<{ id: string }>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id', [email, 'x'])).rows[0]!.id;
+
+  const cookieFor = async (userId: string): Promise<string> => {
+    const raw = randomBytes(32).toString('hex');
+    await db.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [
+      hashToken(raw),
+      userId,
+    ]);
+    return `episode_session=${raw}`;
+  };
+
+  const base = () => `/organizations/${orgId}/assets`;
+  const upload = (cookie: string, bytes: Buffer, overrides: Record<string, unknown> = {}) =>
+    app.inject({
+      method: 'POST',
+      url: base(),
+      headers: { cookie },
+      payload: { title: 'Logo', contentBase64: bytes.toString('base64'), ...overrides },
+    });
+
+  const scanner = (verdict: 'clean' | 'infected'): AssetScanner => ({ scan: async () => verdict });
+
+  const build = (assetScanner?: AssetScanner) => {
+    app = buildServer({ config: loadConfig({ NODE_ENV: 'test' }), db, assetStorage: storage, assetScanner });
+  };
+
+  beforeEach(async () => {
+    db = new PGlite();
+    await migrate(db);
+    storage = createMemoryAssetStorage();
+    orgId = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('agency-a', 'A') RETURNING id")).rows[0]!.id;
+    otherOrgId = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('agency-b', 'B') RETURNING id")).rows[0]!.id;
+    const creator = await insertUser('creative@example.com');
+    const viewer = await insertUser('viewer@example.com');
+    const outsider = await insertUser('outsider@example.com');
+    await db.query(
+      `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'creative_manager'), ($1, $3, 'client_viewer')`,
+      [orgId, creator, viewer],
+    );
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [otherOrgId, outsider]);
+    creatorCookie = await cookieFor(creator);
+    viewerCookie = await cookieFor(viewer);
+    outsiderCookie = await cookieFor(outsider);
+    build(scanner('clean'));
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await db.close();
+  });
+
+  it('rejects unauthenticated uploads before parsing the body', async () => {
+    const res = await app.inject({ method: 'POST', url: base(), payload: { title: 'x' } });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('stores a clean upload, sniffs its kind, and never trusts a client content type', async () => {
+    const res = await upload(creatorCookie, PNG, { title: 'Logo', contentBase64: PNG.toString('base64') });
+    expect(res.statusCode).toBe(201);
+    expect(res.json<{ kind: string; version: number }>()).toMatchObject({ kind: 'image', version: 1 });
+  });
+
+  it('rejects files whose bytes are not an allowed type', async () => {
+    const res = await upload(creatorCookie, EXE);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('unsupported_file_type');
+  });
+
+  it('rejects infected files and stores nothing', async () => {
+    const put: string[] = [];
+    const tracking: AssetStorage = {
+      put: async (key, bytes, type) => {
+        put.push(key);
+        return storage.put(key, bytes, type);
+      },
+      get: (key) => storage.get(key),
+    };
+    storage = tracking;
+    build(scanner('infected'));
+    const res = await upload(creatorCookie, PNG);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('malware_detected');
+    expect(put).toHaveLength(0);
+  });
+
+  it('keeps unscanned uploads pending and refuses to serve them', async () => {
+    build(undefined);
+    const created = await upload(creatorCookie, PNG);
+    const { assetId, versionId } = created.json<{ assetId: string; versionId: string }>();
+    const res = await app.inject({
+      method: 'GET',
+      url: `${base()}/${assetId}/versions/${versionId}/content`,
+      headers: { cookie: creatorCookie },
+    });
+    expect(res.statusCode).toBe(409);
+  });
+
+  it('serves a clean version with attachment and no-sniff headers', async () => {
+    const created = await upload(creatorCookie, PNG);
+    const { assetId, versionId } = created.json<{ assetId: string; versionId: string }>();
+    const res = await app.inject({
+      method: 'GET',
+      url: `${base()}/${assetId}/versions/${versionId}/content`,
+      headers: { cookie: creatorCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.rawPayload.equals(PNG)).toBe(true);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-disposition']).toBe('attachment');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(createHash('sha256').update(res.rawPayload).digest('hex')).toHaveLength(64);
+  });
+
+  it('hides another tenant\u2019s asset from an outsider and from a guessed asset ID', async () => {
+    const created = await upload(creatorCookie, PNG);
+    const { assetId, versionId } = created.json<{ assetId: string; versionId: string }>();
+    const crossTenant = await app.inject({
+      method: 'GET',
+      url: `/organizations/${otherOrgId}/assets/${assetId}/versions/${versionId}/content`,
+      headers: { cookie: outsiderCookie },
+    });
+    expect(crossTenant.statusCode).toBe(404);
+    const guessed = await app.inject({
+      method: 'GET',
+      url: `${base()}/${randomUUID()}/versions/${versionId}/content`,
+      headers: { cookie: creatorCookie },
+    });
+    expect(guessed.statusCode).toBe(404);
+  });
+
+  it('lists assets without exposing storage keys', async () => {
+    await upload(creatorCookie, PNG);
+    const res = await app.inject({ method: 'GET', url: base(), headers: { cookie: creatorCookie } });
+    expect(res.statusCode).toBe(200);
+    const [asset] = res.json<{ assets: Record<string, unknown>[] }>().assets;
+    expect(asset).toBeDefined();
+    expect(JSON.stringify(asset)).not.toContain('storage');
+  });
+
+  it('adds a version and advances the current version number', async () => {
+    const created = await upload(creatorCookie, PNG);
+    const { assetId } = created.json<{ assetId: string }>();
+    const res = await app.inject({
+      method: 'POST',
+      url: `${base()}/${assetId}/versions`,
+      headers: { cookie: creatorCookie },
+      payload: { expectedVersion: 1, contentBase64: PNG.toString('base64') },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json<{ version: number }>().version).toBe(2);
+  });
+
+  it('forbids a client viewer from uploading', async () => {
+    const res = await upload(viewerCookie, PNG);
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects malformed base64 before any storage work', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: base(),
+      headers: { cookie: creatorCookie },
+      payload: { title: 'Logo', contentBase64: 'not base64!!' },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});

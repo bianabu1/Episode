@@ -1,8 +1,9 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { hashToken } from '@episode/auth';
 import type { SqlClient } from '@episode/db';
 import { createSessionGuard } from '../session-guard.ts';
+import { createStoreErrorHandler, sendError, validationMessage as zodMessage } from '../store-http-errors.ts';
 import {
   campaignCreateBodySchema,
   campaignListFilterSchema,
@@ -19,47 +20,14 @@ const transitionBodySchema = z.object({ expectedVersion: z.number().int().min(1)
 
 type Params = { orgId: string; campaignId?: string };
 
-function sendError(reply: FastifyReply, request: FastifyRequest, status: number, code: string, message: string) {
-  return reply.code(status).send({ error: { code, message, requestId: request.id } });
-}
-
-// Reads return 404 for non-members (42501) so organization IDs cannot be probed.
-// Writes return 403 so members learn why an action was refused.
-function handleStoreError(
-  error: unknown,
-  request: FastifyRequest,
-  reply: FastifyReply,
-  options: { forbiddenAsNotFound: boolean },
-) {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code !== 'string') throw error;
-  const message = error instanceof Error ? error.message : '';
-  switch (code) {
-    case '42501':
-      return options.forbiddenAsNotFound
-        ? sendError(reply, request, 404, 'not_found', 'Campaign not found.')
-        : sendError(reply, request, 403, 'forbidden', 'You are not allowed to do that.');
-    case 'P0002':
-      return sendError(reply, request, 404, 'not_found', 'Campaign not found.');
-    case 'P0409':
-      return sendError(
-        reply,
-        request,
-        409,
-        'version_conflict',
-        'This campaign was changed by someone else. Reload and try again.',
-      );
-    case '55000':
-      return sendError(reply, request, 409, 'read_only', 'Completed campaigns are read-only.');
-    case '22023':
-      return sendError(reply, request, 422, 'invalid_request', message);
-    default:
-      throw error;
-  }
-}
+const handleStoreError = createStoreErrorHandler({
+  notFound: 'Campaign not found.',
+  versionConflict: 'This campaign was changed by someone else. Reload and try again.',
+  readOnly: 'Completed campaigns are read-only.',
+});
 
 function validationMessage(error: z.ZodError): string {
-  return error.issues[0]?.message ?? 'Campaign details are invalid.';
+  return zodMessage(error, 'Campaign details are invalid.');
 }
 
 export function registerCampaignRoutes(app: FastifyInstance, client: SqlClient): void {
