@@ -38,10 +38,12 @@ CREATE TABLE asset_versions (
 );
 
 ALTER TABLE assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assets FORCE ROW LEVEL SECURITY;
 CREATE POLICY assets_tenant ON assets
   USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
 ALTER TABLE asset_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE asset_versions FORCE ROW LEVEL SECURITY;
 CREATE POLICY asset_versions_tenant ON asset_versions
   USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
