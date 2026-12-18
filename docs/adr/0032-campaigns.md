@@ -19,6 +19,9 @@ EP-0306 turns a converted brief into a managed campaign: objective, strategy, pl
 - **Validation.** Zod schemas in `campaign-schema.ts` check platforms (10-value allowlist, at most 10 entries, deduplicated), currency (three uppercase letters), budget (whole cents, 0 to 1e11), dates (real calendar dates, end not before start), and content language (ADR 0030).
 - **Audit.** Each write goes through `client_grant_audit` (ADR 0002), with the actions `campaign.created`, `campaign.updated` and `campaign.status_changed` (the detail is `from->to`).
 
+- **HTTP routes.** Under `/organizations/:orgId/campaigns`: list, create, get, patch, and `POST /:campaignId/transitions`. Each route runs behind the session guard and hashes the cookie with `hashToken`. Malformed IDs return 404. Bodies use strict Zod schemas, so unknown keys (including `status`) return 400. The account is fixed at creation and is not accepted on update.
+- **Error mapping.** A read by a non-member returns 404 (`42501` is hidden), so the existence of a campaign is not revealed. A write by a non-member or a four-eyes refusal returns 403. `P0002` returns 404, `P0409` returns 409 `version_conflict`, `55000` returns 409 `read_only`, and `22023` returns 422 `invalid_request`.
+
 ## Consequences
 
 - Open owner question: should a single-person agency be able to approve its own campaigns through a different path? The current answer is no.

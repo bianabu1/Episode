@@ -35,25 +35,41 @@ const platformsSchema = z
   .default([])
   .transform((platforms) => [...new Set(platforms)]);
 
-export const campaignFieldsSchema = z
-  .object({
-    title: z.string().trim().min(1).max(200),
-    objective: z.string().trim().min(1).max(2000).nullish(),
-    strategy: z.string().trim().min(1).max(5000).nullish(),
-    platforms: platformsSchema,
-    budgetCents: z.number().int().min(0).max(100_000_000_000).nullish(),
-    budgetCurrency: z
-      .string()
-      .regex(/^[A-Z]{3}$/)
-      .default('USD'),
-    startsOn: dateSchema.nullish(),
-    endsOn: dateSchema.nullish(),
-    contentLanguage: contentLanguageSchema,
+const campaignFieldsObject = z.object({
+  title: z.string().trim().min(1).max(200),
+  objective: z.string().trim().min(1).max(2000).nullish(),
+  strategy: z.string().trim().min(1).max(5000).nullish(),
+  platforms: platformsSchema,
+  budgetCents: z.number().int().min(0).max(100_000_000_000).nullish(),
+  budgetCurrency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .default('USD'),
+  startsOn: dateSchema.nullish(),
+  endsOn: dateSchema.nullish(),
+  contentLanguage: contentLanguageSchema,
+});
+
+const datesInOrder = (value: { startsOn?: string | null; endsOn?: string | null }): boolean =>
+  !value.startsOn || !value.endsOn || value.endsOn >= value.startsOn;
+const dateOrderIssue = { message: 'endsOn must not be before startsOn', path: ['endsOn'] };
+
+export const campaignFieldsSchema = campaignFieldsObject.refine(datesInOrder, dateOrderIssue);
+
+// Create and update bodies add server-checked fields on top of the shared rules.
+// Strict mode rejects unknown keys, so clients cannot set owner, status or org.
+export const campaignCreateBodySchema = campaignFieldsObject
+  .extend({ accountId: z.uuid() })
+  .strict()
+  .refine(datesInOrder, dateOrderIssue);
+
+export const campaignUpdateBodySchema = campaignFieldsObject
+  .extend({
+    expectedVersion: z.number().int().min(1),
+    ownerId: z.uuid().nullish(),
   })
-  .refine((value) => !value.startsOn || !value.endsOn || value.endsOn >= value.startsOn, {
-    message: 'endsOn must not be before startsOn',
-    path: ['endsOn'],
-  });
+  .strict()
+  .refine(datesInOrder, dateOrderIssue);
 
 export const campaignStatusSchema = z.enum(CAMPAIGN_STATUSES);
 

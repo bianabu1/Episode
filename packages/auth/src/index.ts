@@ -116,7 +116,7 @@ export async function createOrganization(client: SqlClient, token: string, slug:
 
 // Opaque tokens: 32 random bytes to the client, SHA-256 hash stored. A database
 // leak therefore does not expose usable session tokens.
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 

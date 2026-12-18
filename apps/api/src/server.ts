@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AppConfig } from '@episode/config';
 import type { SqlClient } from '@episode/db';
+import { registerCampaignRoutes } from './campaigns/campaign-routes.ts';
 import { registerIdentityRoutes } from './identity-routes.ts';
 
 export interface BuildServerOptions {
@@ -86,6 +87,7 @@ export function buildServer({ config, readinessChecks = [], db }: BuildServerOpt
 
   if (db) {
     registerIdentityRoutes(app, db, config);
+    registerCampaignRoutes(app, db);
   }
 
   return app;
