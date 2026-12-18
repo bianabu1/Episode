@@ -75,4 +75,9 @@ describe('campaign state helpers', () => {
     const error = new ApiError(409, 'version_conflict', 'stale', 'req-1');
     expect(campaignErrorMessage(error)).toContain('Reload');
   });
+
+  it('never shows upstream error text for validation or unknown codes', () => {
+    expect(campaignErrorMessage(new ApiError(422, 'invalid_request', 'SQL: secret detail', 'req-2'))).not.toContain('SQL');
+    expect(campaignErrorMessage(new ApiError(500, 'internal', 'stack trace', 'req-3'))).not.toContain('stack');
+  });
 });

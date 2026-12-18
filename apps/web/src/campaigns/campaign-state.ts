@@ -38,12 +38,11 @@ export function campaignErrorMessage(error: unknown): string {
     case 'forbidden':
       return 'You do not have permission to do that.';
     case 'invalid_request':
-      return error.message;
     case 'validation_failed':
       return 'Some fields are invalid. Check the form and try again.';
     case 'not_found':
       return 'This campaign could not be found.';
     default:
-      return error.message || 'Something went wrong. Please try again.';
+      return 'Something went wrong. Please try again.';
   }
 }

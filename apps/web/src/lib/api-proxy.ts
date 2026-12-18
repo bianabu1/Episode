@@ -22,13 +22,24 @@ export function isAllowedMethod(method: string): method is ProxyMethod {
   return (PROXY_METHODS as readonly string[]).includes(method);
 }
 
-// State-changing requests must come from this site. A missing or foreign Origin is refused,
-// which blocks cross-site form posts even if the session cookie were sent cross-site.
-export function isSameOriginMutation(method: string, origin: string | null, host: string | null): boolean {
+// State-changing requests must come from this site: the Origin must match this request's scheme
+// and host, and a browser-reported Sec-Fetch-Site other than same-origin is refused. A missing
+// Origin is refused too, which blocks cross-site form posts even if the cookie were sent cross-site.
+export interface MutationSource {
+  method: string;
+  origin: string | null;
+  host: string | null;
+  protocol: string;
+  fetchSite: string | null;
+}
+
+export function isSameOriginMutation({ method, origin, host, protocol, fetchSite }: MutationSource): boolean {
   if (method === 'GET') return true;
   if (!origin || !host) return false;
+  if (fetchSite !== null && fetchSite !== 'same-origin') return false;
   try {
-    return new URL(origin).host === host;
+    const parsed = new URL(origin);
+    return parsed.protocol === `${protocol}:` && parsed.host === host;
   } catch {
     return false;
   }

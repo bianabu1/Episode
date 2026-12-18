@@ -15,7 +15,18 @@ async function forward(request: NextRequest, context: RouteContext): Promise<Nex
   if (!isAllowedApiPath(apiPath)) {
     return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }, { status: 404 });
   }
-  if (!isSameOriginMutation(request.method, request.headers.get('origin'), request.headers.get('host'))) {
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const protocol = forwardedProto || request.nextUrl.protocol.replace(/:$/, '');
+  if (
+    !isSameOriginMutation({
+      method: request.method,
+      origin: request.headers.get('origin'),
+      host: request.headers.get('host'),
+      protocol,
+      fetchSite: request.headers.get('sec-fetch-site'),
+    })
+  ) {
+
     return NextResponse.json({ error: { code: 'FORBIDDEN_ORIGIN', message: 'Cross-site request refused.' } }, { status: 403 });
   }
 

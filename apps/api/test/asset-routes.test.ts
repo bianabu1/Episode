@@ -90,6 +90,13 @@ describe('asset routes', () => {
     expect(res.json<{ error: { code: string } }>().error.code).toBe('unsupported_file_type');
   });
 
+  it('refuses HEIC and other ISO-family files that are not MP4 video', async () => {
+    const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic', 'ascii'), randomBytes(32)]);
+    const res = await upload(creatorCookie, heic);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('unsupported_file_type');
+  });
+
   it('rejects infected files and stores nothing', async () => {
     const put: string[] = [];
     const tracking: AssetStorage = {

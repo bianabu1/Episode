@@ -31,12 +31,25 @@ describe('api proxy allowlist', () => {
   });
 
   it('requires a same-origin Origin header for state-changing methods only', () => {
-    expect(isSameOriginMutation('GET', null, null)).toBe(true);
-    expect(isSameOriginMutation('POST', 'https://app.example.com', 'app.example.com')).toBe(true);
-    expect(isSameOriginMutation('PATCH', 'http://localhost:3000', 'localhost:3000')).toBe(true);
-    expect(isSameOriginMutation('POST', 'https://evil.example', 'app.example.com')).toBe(false);
-    expect(isSameOriginMutation('POST', null, 'app.example.com')).toBe(false);
-    expect(isSameOriginMutation('POST', 'not a url', 'app.example.com')).toBe(false);
-    expect(isSameOriginMutation('POST', 'https://app.example.com', null)).toBe(false);
+    const base = { origin: null, host: null, protocol: 'https', fetchSite: null };
+    expect(isSameOriginMutation({ ...base, method: 'GET' })).toBe(true);
+    expect(
+      isSameOriginMutation({ ...base, method: 'POST', origin: 'https://app.example.com', host: 'app.example.com' }),
+    ).toBe(true);
+    expect(
+      isSameOriginMutation({ ...base, method: 'PATCH', origin: 'http://localhost:3000', host: 'localhost:3000', protocol: 'http' }),
+    ).toBe(true);
+    expect(isSameOriginMutation({ ...base, method: 'POST', origin: 'https://evil.example', host: 'app.example.com' })).toBe(false);
+    expect(isSameOriginMutation({ ...base, method: 'POST', origin: null, host: 'app.example.com' })).toBe(false);
+    expect(isSameOriginMutation({ ...base, method: 'POST', origin: 'not a url', host: 'app.example.com' })).toBe(false);
+    expect(isSameOriginMutation({ ...base, method: 'POST', origin: 'https://app.example.com', host: null })).toBe(false);
+  });
+
+  it('refuses a scheme mismatch and any non same-origin Sec-Fetch-Site', () => {
+    const base = { method: 'POST', origin: 'https://app.example.com', host: 'app.example.com', protocol: 'https', fetchSite: null };
+    expect(isSameOriginMutation({ ...base, protocol: 'http' })).toBe(false);
+    expect(isSameOriginMutation({ ...base, fetchSite: 'same-origin' })).toBe(true);
+    expect(isSameOriginMutation({ ...base, fetchSite: 'cross-site' })).toBe(false);
+    expect(isSameOriginMutation({ ...base, fetchSite: 'same-site' })).toBe(false);
   });
 });
