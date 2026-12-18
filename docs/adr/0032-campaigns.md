@@ -27,4 +27,8 @@ EP-0306 turns a converted brief into a managed campaign: objective, strategy, pl
 - Open owner question: should a single-person agency be able to approve its own campaigns through a different path? The current answer is no.
 - Open owner question: should edits to `active` or `paused` campaigns require re-approval? The current answer is no. Only content changes to `in_review` or `approved` campaigns reset the status.
 - `client_grant_audit` depends on the RLS bypass noted in ADR 0031. Tests run as a PGlite superuser, so grants and FORCE RLS are not exercised here.
-- The campaign UI (detail page, tabs, unsaved-change protection) is not built in this record. It is tracked separately from the data and API layer.
+- The campaign UI is built in `apps/web/src/campaigns/` and routed at `/campaigns` and `/campaigns/[id]`. It uses the BFF allowlist in `apps/web/src/lib/api-proxy.ts`.
+- Limitation: there is no accounts list route yet, so the create form takes a raw client account UUID.
+- Limitation: the create form uses the first organization returned by `/organizations`. The shell switcher is still local-only.
+- Limitation: the create form defaults `budgetCurrency` to `USD` and `contentLanguage` to `en`. The owner has not confirmed these defaults.
+- Open owner question: reads map SQLSTATE `42501` to 404 and writes map it to 403. This has not been explicitly reviewed.
