@@ -29,6 +29,7 @@ describe('content language tags', () => {
     expect(isContentLanguageTag('not a tag')).toBe(false);
     expect(isContentLanguageTag('und')).toBe(false);
     expect(isContentLanguageTag('x-private')).toBe(false);
+    expect(isContentLanguageTag('en-x-private')).toBe(false);
   });
 
   it('rejects duplicate target locales', () => {

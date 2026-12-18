@@ -14,7 +14,13 @@ export function isContentLanguageTag(tag: string): boolean {
   } catch {
     return false;
   }
-  return canonical.length === 1 && canonical[0] === tag && tag !== 'und' && !tag.startsWith('x-');
+  return (
+    canonical.length === 1 &&
+    canonical[0] === tag &&
+    tag !== 'und' &&
+    !tag.startsWith('x-') &&
+    !tag.includes('-x-')
+  );
 }
 
 export const contentLanguageSchema = z
