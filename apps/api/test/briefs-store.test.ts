@@ -195,6 +195,41 @@ describe('client accounts and briefs', () => {
     await expect(db.query("UPDATE briefs SET content_language = 'he-IL'")).rejects.toThrow(/immutable/);
   });
 
+  it('keeps agency notes immutable after submission', async () => {
+    await submitAgencyBrief(db, {
+      tokenHash: creativeToken,
+      orgId: orgA,
+      accountId: account,
+      title: 'Autumn push',
+      originalText: 'Autumn collection push.',
+      contentLanguage: 'en-US',
+      agencyNotes: 'Internal only.',
+    });
+    await expect(db.query("UPDATE briefs SET agency_notes = 'edited'")).rejects.toThrow(/immutable/);
+  });
+
+  it('never lets a converted brief return to submitted, and never deletes briefs', async () => {
+    await grantClient();
+    await clientBrief();
+    const brief = (await db.query<{ id: string }>('SELECT id FROM briefs LIMIT 1')).rows[0]!.id;
+    await convertBriefToCampaign(db, { tokenHash: creativeToken, orgId: orgA, briefId: brief, title: 'Campaign' });
+    await expect(db.query("UPDATE briefs SET status = 'submitted', converted_at = NULL")).rejects.toThrow(/cannot change status/);
+    await expect(db.query('DELETE FROM briefs')).rejects.toThrow(/cannot be deleted/);
+  });
+
+  it('refuses a grant on another organization account, so a client cannot file under it', async () => {
+    const accountInOrgB = await createClientAccount(db, { tokenHash: outsiderToken, orgId: orgB, name: 'Other agency client' });
+    await expect(
+      db.query(
+        `SELECT grant_client_access($1, $2, $3, $4, now() + interval '1 day')`,
+        [ownerToken, orgA, clientUser, accountInOrgB],
+      ),
+    ).rejects.toThrow(/not found/);
+    await expect(
+      submitClientBrief(db, { tokenHash: clientToken, orgId: orgA, accountId: accountInOrgB, title: 'x', originalText: 'x', contentLanguage: 'en-US' }),
+    ).rejects.toThrow(/not authorized/);
+  });
+
   it('does not grant the brief functions to PUBLIC', async () => {
     const result = await db.query<{ granted: boolean }>(
       "SELECT has_function_privilege('public', 'convert_brief_to_campaign(text, uuid, uuid, text)', 'EXECUTE') AS granted",

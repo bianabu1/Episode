@@ -71,8 +71,16 @@ BEGIN
      OR NEW.submitted_from IS DISTINCT FROM OLD.submitted_from
      OR NEW.title IS DISTINCT FROM OLD.title
      OR NEW.original_text IS DISTINCT FROM OLD.original_text
-     OR NEW.content_language IS DISTINCT FROM OLD.content_language THEN
+     OR NEW.content_language IS DISTINCT FROM OLD.content_language
+     OR NEW.agency_notes IS DISTINCT FROM OLD.agency_notes THEN
     RAISE EXCEPTION 'brief source text is immutable' USING ERRCODE = '42501';
+  END IF;
+  -- The only permitted state change is submitted -> converted.
+  IF OLD.status = 'converted' AND NEW.status IS DISTINCT FROM 'converted' THEN
+    RAISE EXCEPTION 'converted briefs cannot change status' USING ERRCODE = '42501';
+  END IF;
+  IF OLD.status = 'submitted' AND NEW.status NOT IN ('submitted', 'converted') THEN
+    RAISE EXCEPTION 'invalid brief status' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END
@@ -81,6 +89,44 @@ $$;
 CREATE TRIGGER briefs_keep_source_trigger
   BEFORE UPDATE ON briefs
   FOR EACH ROW EXECUTE FUNCTION briefs_keep_source();
+
+-- Briefs are an audit trail of what the client asked for; they are never deleted.
+CREATE FUNCTION briefs_block_delete() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  RAISE EXCEPTION 'briefs cannot be deleted' USING ERRCODE = '42501';
+END
+$$;
+
+CREATE TRIGGER briefs_block_delete_trigger
+  BEFORE DELETE ON briefs
+  FOR EACH ROW EXECUTE FUNCTION briefs_block_delete();
+
+-- grant_client_access (0002) accepts any text account. A UUID-shaped account must
+-- belong to the granting organization, so an agency cannot grant access to another
+-- agency's client account.
+CREATE FUNCTION client_grant_account_in_org() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.client_account ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     AND NOT EXISTS (
+       SELECT 1 FROM client_accounts ca
+       WHERE ca.id = NEW.client_account::uuid AND ca.org_id = NEW.agency_org_id
+     ) THEN
+    RAISE EXCEPTION 'client account not found' USING ERRCODE = 'P0002';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER client_grants_account_in_org_trigger
+  BEFORE INSERT ON client_grants
+  FOR EACH ROW EXECUTE FUNCTION client_grant_account_in_org();
 
 -- Returns the user behind a live token, or NULL.
 CREATE FUNCTION brief_actor_user(p_token_hash text)
@@ -99,32 +145,44 @@ $$;
 -- p_org. Client viewers are excluded, so agency internals stay hidden from them.
 CREATE FUNCTION agency_member_user(p_token_hash text, p_org uuid)
 RETURNS uuid
-LANGUAGE sql
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  SELECT s.user_id
-  FROM sessions s
-  JOIN memberships m ON m.user_id = s.user_id AND m.org_id = p_org
-  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
-    AND m.role <> 'client_viewer'
-  LIMIT 1;
+BEGIN
+  -- memberships is FORCE RLS; set the tenant so the owner can read this org's rows.
+  PERFORM set_config('app.org_id', p_org::text, true);
+  RETURN (
+    SELECT s.user_id
+    FROM sessions s
+    JOIN memberships m ON m.user_id = s.user_id AND m.org_id = p_org
+    WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
+      AND m.role IN ('organization_owner', 'organization_admin', 'creative_manager',
+                     'marketing_manager', 'team_leader', 'team_member', 'finance_manager')
+    LIMIT 1
+  );
+END
 $$;
 
 -- Returns the user behind a live token when that user may convert briefs into
 -- campaigns in p_org.
 CREATE FUNCTION brief_converter_user(p_token_hash text, p_org uuid)
 RETURNS uuid
-LANGUAGE sql
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  SELECT s.user_id
-  FROM sessions s
-  JOIN memberships m ON m.user_id = s.user_id AND m.org_id = p_org
-  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
-    AND m.role IN ('organization_owner', 'organization_admin', 'creative_manager', 'marketing_manager')
-  LIMIT 1;
+BEGIN
+  PERFORM set_config('app.org_id', p_org::text, true);
+  RETURN (
+    SELECT s.user_id
+    FROM sessions s
+    JOIN memberships m ON m.user_id = s.user_id AND m.org_id = p_org
+    WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
+      AND m.role IN ('organization_owner', 'organization_admin', 'creative_manager', 'marketing_manager')
+    LIMIT 1
+  );
+END
 $$;
 
 -- Creates a client account. Account management follows client_grant_manager (0002).
@@ -138,6 +196,8 @@ DECLARE
   v_actor uuid;
   v_account uuid;
 BEGIN
+  -- memberships is FORCE RLS; set the tenant before client_grant_manager reads it.
+  PERFORM set_config('app.org_id', p_org::text, true);
   v_actor := client_grant_manager(p_token_hash, p_org);
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not authorized to create client accounts' USING ERRCODE = '42501';
@@ -181,6 +241,10 @@ DECLARE
 BEGIN
   IF NOT client_access_allowed(p_token_hash, p_org, p_account::text) THEN
     RAISE EXCEPTION 'not authorized to submit a brief for this account' USING ERRCODE = '42501';
+  END IF;
+  -- A grant may name any UUID, so confirm the account belongs to this org.
+  IF NOT EXISTS (SELECT 1 FROM client_accounts a WHERE a.id = p_account AND a.org_id = p_org) THEN
+    RAISE EXCEPTION 'client account not found' USING ERRCODE = 'P0002';
   END IF;
   v_actor := brief_actor_user(p_token_hash);
   INSERT INTO briefs (org_id, account_id, submitted_by, submitted_from, title, original_text, content_language)
