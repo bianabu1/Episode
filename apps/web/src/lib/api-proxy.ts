@@ -5,6 +5,7 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ALLOWED_PATHS: readonly RegExp[] = [
   /^\/me$/,
   /^\/organizations$/,
+  new RegExp(`^/organizations/${UUID}/accounts$`),
   new RegExp(`^/organizations/${UUID}/campaigns$`),
   new RegExp(`^/organizations/${UUID}/campaigns/${UUID}$`),
   new RegExp(`^/organizations/${UUID}/campaigns/${UUID}/transitions$`),

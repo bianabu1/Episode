@@ -8,6 +8,7 @@ describe('api proxy allowlist', () => {
   it('allows the identity and campaign paths the UI uses', () => {
     expect(isAllowedApiPath('/me')).toBe(true);
     expect(isAllowedApiPath('/organizations')).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/accounts`)).toBe(true);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns`)).toBe(true);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/${CAMPAIGN}`)).toBe(true);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/${CAMPAIGN}/transitions`)).toBe(true);
