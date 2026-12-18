@@ -20,14 +20,23 @@ export interface ApiClientOptions {
 
 export interface ApiClient {
   get<T>(path: string): Promise<T>;
+  post<T>(path: string, body: unknown): Promise<T>;
+  patch<T>(path: string, body: unknown): Promise<T>;
 }
 
 export function createApiClient({ baseUrl, timeoutMs, fetchImpl = fetch }: ApiClientOptions): ApiClient {
-  async function get<T>(path: string): Promise<T> {
+  async function send<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
     const signal = AbortSignal.timeout(timeoutMs);
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
     let response: Response;
     try {
-      response = await fetchImpl(`${baseUrl}${path}`, { headers: { accept: 'application/json' }, signal });
+      response = await fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      });
     } catch (error) {
       const timedOut = error instanceof Error && error.name === 'TimeoutError';
       throw new ApiError(
@@ -51,5 +60,9 @@ export function createApiClient({ baseUrl, timeoutMs, fetchImpl = fetch }: ApiCl
     return (await response.json()) as T;
   }
 
-  return { get };
+  return {
+    get: <T>(path: string) => send<T>('GET', path),
+    post: <T>(path: string, body: unknown) => send<T>('POST', path, body),
+    patch: <T>(path: string, body: unknown) => send<T>('PATCH', path, body),
+  };
 }

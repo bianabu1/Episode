@@ -36,4 +36,29 @@ describe('api client', () => {
     });
     await expect(api.get('/x')).rejects.toMatchObject({ code: 'TIMEOUT', status: 0 });
   });
+
+  it('sends JSON bodies for PATCH and surfaces a 409 version conflict', async () => {
+    const seen: { method?: string; contentType?: string | null; body?: unknown } = {};
+    const api = client(async (_url, init) => {
+      seen.method = init?.method;
+      seen.contentType = new Headers(init?.headers).get('content-type');
+      seen.body = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ error: { code: 'CONFLICT', message: 'Changed elsewhere.' } }), {
+        status: 409,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const error = await api.patch('/c/1', { title: 'New', expectedVersion: 2 }).catch((caught: unknown) => caught);
+    expect(seen).toEqual({ method: 'PATCH', contentType: 'application/json', body: { title: 'New', expectedVersion: 2 } });
+    expect(error).toMatchObject({ status: 409, code: 'CONFLICT' });
+  });
+
+  it('posts a JSON body and returns the parsed response', async () => {
+    const api = client(async (_url, init) => {
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBe('{"accountId":"a"}');
+      return Response.json({ campaignId: 'c1' }, { status: 201 });
+    });
+    await expect(api.post('/c', { accountId: 'a' })).resolves.toEqual({ campaignId: 'c1' });
+  });
 });
