@@ -20,3 +20,15 @@ export function isAllowedApiPath(path: string): boolean {
 export function isAllowedMethod(method: string): method is ProxyMethod {
   return (PROXY_METHODS as readonly string[]).includes(method);
 }
+
+// State-changing requests must come from this site. A missing or foreign Origin is refused,
+// which blocks cross-site form posts even if the session cookie were sent cross-site.
+export function isSameOriginMutation(method: string, origin: string | null, host: string | null): boolean {
+  if (method === 'GET') return true;
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}

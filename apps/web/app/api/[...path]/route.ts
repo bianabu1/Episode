@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { isAllowedApiPath, isAllowedMethod } from '../../../src/lib/api-proxy.ts';
+import { isAllowedApiPath, isAllowedMethod, isSameOriginMutation } from '../../../src/lib/api-proxy.ts';
 
 const SESSION_COOKIE = 'episode_session';
 const TIMEOUT_MS = 10_000;
@@ -14,6 +14,9 @@ async function forward(request: NextRequest, context: RouteContext): Promise<Nex
   const apiPath = `/${path.join('/')}`;
   if (!isAllowedApiPath(apiPath)) {
     return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }, { status: 404 });
+  }
+  if (!isSameOriginMutation(request.method, request.headers.get('origin'), request.headers.get('host'))) {
+    return NextResponse.json({ error: { code: 'FORBIDDEN_ORIGIN', message: 'Cross-site request refused.' } }, { status: 403 });
   }
 
   const baseUrl = process.env.EPISODE_API_URL;
