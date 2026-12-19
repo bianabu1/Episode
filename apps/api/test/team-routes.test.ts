@@ -232,4 +232,16 @@ describe('team and studio routes', () => {
     });
     expect(res.statusCode).toBe(409);
   });
+
+  it('rejects an expected version outside the integer range before it reaches SQL', async () => {
+    const { studioId } = (await createStudio('Range studio')).json<{ studioId: string }>();
+    const { campaignId } = await createCampaign('Range launch');
+    const res = await app.inject({
+      method: 'POST',
+      url: `${campaignsUrl()}/${campaignId}/studio`,
+      headers: { cookie: ownerCookie },
+      payload: { studioId, expectedVersion: 2147483648 },
+    });
+    expect(res.statusCode).toBe(400);
+  });
 });

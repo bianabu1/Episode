@@ -22,7 +22,7 @@ const CAMPAIGN_NOT_FOUND = 'Campaign not found.';
 const createStudioBodySchema = z.object({ name: z.string().trim().min(1).max(120) }).strict();
 const addMemberBodySchema = z.object({ userId: uuid }).strict();
 const assignStudioBodySchema = z
-  .object({ studioId: uuid.nullable(), expectedVersion: z.number().int().min(1) })
+  .object({ studioId: uuid.nullable(), expectedVersion: z.number().int().min(1).max(2147483647) })
   .strict();
 
 const handleTeamError = createStoreErrorHandler({
