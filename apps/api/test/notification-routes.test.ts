@@ -1,13 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { loadConfig } from '@episode/config';
-import { migrate } from '@episode/db';
+import { migrate, withTenantContext } from '@episode/db';
 import { hashToken } from '@episode/auth';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryAssetStorage, type AssetScanner } from '../src/assets/asset-storage.ts';
 import { createMemoryEmailSender } from '../src/notifications/email-sender.ts';
-import { dispatchEmailDeliveries, MAX_DELIVERY_ATTEMPTS } from '../src/notifications/notification-store.ts';
+import {
+  claimEmailDeliveries,
+  dispatchEmailDeliveries,
+  MAX_DELIVERY_ATTEMPTS,
+} from '../src/notifications/notification-store.ts';
 import { buildServer } from '../src/server.ts';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(64)]);
@@ -172,6 +176,19 @@ describe('notification preferences and email delivery', () => {
     await requestRevision(approverCookie);
     expect(await listDeliveries(approverCookie)).toEqual([]);
     expect(await listDeliveries(creatorCookie)).toHaveLength(1);
+  });
+
+  it('refuses worker calls that name an org other than the session org', async () => {
+    await enableEmail(creatorCookie, 'review_decision');
+    await requestRevision(approverCookie);
+    const otherOrgId = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('agency-c', 'C') RETURNING id")).rows[0]!.id;
+
+    await expect(
+      withTenantContext(db, { orgId }, (tx) => claimEmailDeliveries(tx, { orgId: otherOrgId, limit: 10 })),
+    ).rejects.toThrow('worker org does not match session org');
+
+    const own = await withTenantContext(db, { orgId }, (tx) => claimEmailDeliveries(tx, { orgId, limit: 10 }));
+    expect(own).toHaveLength(1);
   });
 
   it('rejects an unknown notification kind', async () => {
