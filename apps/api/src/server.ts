@@ -7,6 +7,7 @@ import { registerCampaignRoutes } from './campaigns/campaign-routes.ts';
 import { registerAssetRoutes } from './assets/asset-routes.ts';
 import { createMemoryAssetStorage, type AssetScanner, type AssetStorage } from './assets/asset-storage.ts';
 import { registerIdentityRoutes } from './identity-routes.ts';
+import { registerReviewRoutes } from './reviews/review-routes.ts';
 
 export interface BuildServerOptions {
   config: AppConfig;
@@ -103,6 +104,7 @@ export function buildServer({
     registerCampaignRoutes(app, db);
     registerAccountRoutes(app, db);
     registerAssetRoutes(app, db, { storage: assetStorage, scanner: assetScanner });
+    registerReviewRoutes(app, db);
   }
 
   return app;
