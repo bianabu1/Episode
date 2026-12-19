@@ -7,6 +7,7 @@ import { registerCampaignRoutes } from './campaigns/campaign-routes.ts';
 import { registerAssetRoutes } from './assets/asset-routes.ts';
 import { createMemoryAssetStorage, type AssetScanner, type AssetStorage } from './assets/asset-storage.ts';
 import { registerIdentityRoutes } from './identity-routes.ts';
+import { registerNotificationRoutes } from './notifications/notification-routes.ts';
 import { registerReviewRoutes } from './reviews/review-routes.ts';
 import { registerTeamRoutes } from './teams/team-routes.ts';
 
@@ -107,6 +108,7 @@ export function buildServer({
     registerAssetRoutes(app, db, { storage: assetStorage, scanner: assetScanner });
     registerReviewRoutes(app, db);
     registerTeamRoutes(app, db);
+    registerNotificationRoutes(app, db);
   }
 
   return app;
