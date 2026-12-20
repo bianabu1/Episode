@@ -100,6 +100,9 @@ export function validateAssetMetadata(type: AssetType, input: unknown): Metadata
     metadata[field.key] = value as string | number | boolean;
   }
 
-  if (JSON.stringify(metadata).length > MAX_METADATA_BYTES) return fail('Metadata is too large.');
+  // The database caps jsonb text, which adds one space after each colon and comma. Counting two
+  // extra bytes per key keeps this check at least as strict as the database check.
+  const size = Buffer.byteLength(JSON.stringify(metadata), 'utf8') + 2 * Object.keys(metadata).length;
+  if (size > MAX_METADATA_BYTES) return fail('Metadata is too large.');
   return { ok: true, metadata };
 }

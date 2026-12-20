@@ -10,7 +10,7 @@ const authContext = { tokenHash: z.string().length(64), orgId: idSchema };
 
 export const ASSET_KINDS = ['image', 'video', 'document'] as const;
 export const RIGHTS_STATUSES = ['owned', 'licensed', 'client_supplied', 'unknown'] as const;
-export const ASSET_RELATIONS = ['derived_from', 'uses', 'supersedes', 'related_to'] as const;
+export const ASSET_RELATIONS = ['uses', 'pairs_with', 'variant_of', 'part_of'] as const;
 
 export interface AssetListFilters {
   assetType?: string;

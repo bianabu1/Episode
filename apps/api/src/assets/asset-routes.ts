@@ -7,7 +7,12 @@ import { createSessionGuard } from '../session-guard.ts';
 import { createStoreErrorHandler, sendError, validationMessage as zodMessage } from '../store-http-errors.ts';
 import { sniffAssetType, type SniffedType } from './asset-sniff.ts';
 import type { AssetScanner, AssetStorage } from './asset-storage.ts';
-import { findAssetType, listAssetTypes, validateAssetMetadata } from './asset-types.ts';
+import {
+  ASSET_TYPE_KEY_PATTERN,
+  findAssetType,
+  listAssetTypes,
+  validateAssetMetadata,
+} from './asset-types.ts';
 import {
   ASSET_RELATIONS,
   RIGHTS_STATUSES,
@@ -53,7 +58,7 @@ const createBodySchema = z
   .strict();
 
 const listQuerySchema = z.object({
-  type: z.string().optional(),
+  type: z.string().regex(ASSET_TYPE_KEY_PATTERN).optional(),
   tag: z.string().trim().min(1).max(40).optional(),
   q: z.string().trim().min(1).max(200).optional(),
 });

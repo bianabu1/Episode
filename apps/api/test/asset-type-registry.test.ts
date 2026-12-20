@@ -145,6 +145,43 @@ describe('asset type registry', () => {
     ]);
   });
 
+  it('rejects a malformed type filter with a client error instead of a server error', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `${base()}?type=${encodeURIComponent('Not A Key!')}`,
+      headers: { cookie: creatorCookie },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('validation_failed');
+  });
+
+  it('accepts every relation the database allows and rejects the rest', async () => {
+    const assetId = await createdId();
+    const otherAssetId = await createdId();
+    const link = (relation: string) =>
+      app.inject({
+        method: 'POST',
+        url: `${base()}/${assetId}/relationships`,
+        headers: { cookie: creatorCookie },
+        payload: { fromAssetId: assetId, toAssetId: otherAssetId, relation },
+      });
+    expect((await link('pairs_with')).statusCode).toBe(201);
+    expect((await link('related_to')).statusCode).toBe(400);
+  });
+
+  it('measures metadata in UTF-8 bytes so multibyte values fail as a validation error', async () => {
+    await db.query(
+      "INSERT INTO asset_types (key, label, category, fields) VALUES ('wide_note', 'Wide note', 'brand', $1)",
+      [JSON.stringify([{ key: 'body', label: 'Body', type: 'text', required: false, maxLength: 4096 }])]
+    );
+    const res = await upload(creatorCookie, {
+      assetType: 'wide_note',
+      metadata: { body: '€'.repeat(1400) },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('invalid_metadata');
+  });
+
   it('refuses self-links and links across organizations', async () => {
     const assetId = await createdId();
     const selfLink = await app.inject({
