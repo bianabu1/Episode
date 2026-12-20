@@ -13,6 +13,7 @@ import { registerOverviewRoutes } from './overview/overview-routes.ts';
 import { registerSettingsRoutes } from './settings/settings-routes.ts';
 import { registerTeamRoutes } from './teams/team-routes.ts';
 import { registerWorkspaceRoutes } from './workspace/workspace-routes.ts';
+import { registerOnboardingRoutes } from './onboarding/onboarding-routes.ts';
 
 export interface BuildServerOptions {
   config: AppConfig;
@@ -115,6 +116,7 @@ export function buildServer({
     registerOverviewRoutes(app, db);
     registerSettingsRoutes(app, db);
     registerWorkspaceRoutes(app, db);
+    registerOnboardingRoutes(app, db, { stallHours: config.ONBOARDING_STALL_HOURS });
   }
 
   return app;

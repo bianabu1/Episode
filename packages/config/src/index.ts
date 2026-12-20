@@ -9,6 +9,7 @@ export const envSchema = z.object({
   API_HOST: z.string().min(1).default('127.0.0.1'),
   SESSION_TTL_HOURS: z.coerce.number().int().positive().max(24 * 30).default(12),
   REQUEST_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(30_000),
+  ONBOARDING_STALL_HOURS: z.coerce.number().int().min(1).max(720).default(48),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
   DATABASE_URL: z.string().url().optional(),
 });
