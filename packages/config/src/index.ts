@@ -10,6 +10,7 @@ export const envSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().positive().max(24 * 30).default(12),
   REQUEST_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(30_000),
   ONBOARDING_STALL_HOURS: z.coerce.number().int().min(1).max(720).default(48),
+  BILLING_ENABLED: z.stringbool().default(false),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
   DATABASE_URL: z.string().url().optional(),
 });

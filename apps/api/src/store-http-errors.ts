@@ -42,6 +42,8 @@ export function createStoreErrorHandler(messages: StoreErrorMessages) {
         return sendError(reply, request, 409, 'read_only', messages.readOnly);
       case '22023':
         return sendError(reply, request, 422, 'invalid_request', message);
+      case '53400':
+        return sendError(reply, request, 409, 'cap_reached', message);
       default:
         throw error;
     }
