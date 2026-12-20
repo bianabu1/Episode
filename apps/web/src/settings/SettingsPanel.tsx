@@ -1,34 +1,41 @@
-'use client';
+"use client";
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Card } from '../components/ui/Card';
-import { createApiClient } from '../lib/api-client';
-import { createSettingsClient, type SettingsClient } from './settings-client';
+import { useEffect, useState, type FormEvent } from "react";
+import { Card } from "../components/ui/Card";
+import { createApiClient } from "../lib/api-client";
+import { createSettingsClient, type SettingsClient } from "./settings-client";
 import {
   DATA_REQUEST_KIND_OPTIONS,
   DATE_FORMAT_OPTIONS,
   type DataRequest,
   type DataRequestKind,
   type OrganizationSettings,
-} from './settings-types';
-import { settingsErrorMessage } from './settings-state';
-import { createOverviewClient } from '../overview/overview-client';
+} from "./settings-types";
+import { settingsErrorMessage } from "./settings-state";
+import { createOverviewClient } from "../overview/overview-client";
 
 export const settingsClient: SettingsClient = createSettingsClient(
-  createApiClient({ baseUrl: '/api', timeoutMs: 10_000 }),
+  createApiClient({ baseUrl: "/api", timeoutMs: 10_000 }),
 );
-const orgClient = createOverviewClient(createApiClient({ baseUrl: '/api', timeoutMs: 10_000 }));
+const orgClient = createOverviewClient(
+  createApiClient({ baseUrl: "/api", timeoutMs: 10_000 }),
+);
 
-const EMPTY_SETTINGS: OrganizationSettings = { timeZone: 'UTC', dateFormat: 'YYYY-MM-DD', contentLanguage: 'en' };
+const EMPTY_SETTINGS: OrganizationSettings = {
+  timeZone: "UTC",
+  dateFormat: "YYYY-MM-DD",
+  contentLanguage: "en",
+};
 
 export function SettingsPanel() {
   const [orgId, setOrgId] = useState<string | null>(null);
-  const [settings, setSettings] = useState<OrganizationSettings>(EMPTY_SETTINGS);
+  const [settings, setSettings] =
+    useState<OrganizationSettings>(EMPTY_SETTINGS);
   const [requests, setRequests] = useState<DataRequest[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [memberId, setMemberId] = useState('');
+  const [memberId, setMemberId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -74,7 +81,10 @@ export function SettingsPanel() {
   function onSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!orgId) return;
-    void run(() => settingsClient.saveSettings(orgId, settings), 'Settings saved.');
+    void run(
+      () => settingsClient.saveSettings(orgId, settings),
+      "Settings saved.",
+    );
   }
 
   function onRequest(kind: DataRequestKind) {
@@ -82,7 +92,7 @@ export function SettingsPanel() {
     void run(async () => {
       await settingsClient.createDataRequest(orgId, kind);
       setRequests(await settingsClient.listDataRequests(orgId));
-    }, 'Request recorded. It has not been executed yet.');
+    }, "Request recorded. It has not been executed yet.");
   }
 
   function onRevoke(event: FormEvent<HTMLFormElement>) {
@@ -93,7 +103,9 @@ export function SettingsPanel() {
     setNotice(null);
     settingsClient
       .revokeMemberSessions(orgId, userId)
-      .then((revoked) => setNotice(`Revoked ${revoked} session${revoked === 1 ? '' : 's'}.`))
+      .then((revoked) =>
+        setNotice(`Revoked ${revoked} session${revoked === 1 ? "" : "s"}.`),
+      )
       .catch((err: unknown) => setError(settingsErrorMessage(err)));
   }
 
@@ -108,7 +120,9 @@ export function SettingsPanel() {
       )}
       {notice && <p role="status">{notice}</p>}
       {loading && <p>Loading settings…</p>}
-      {!loading && !orgId && !error && <p>No organization is linked to your account yet.</p>}
+      {!loading && !orgId && !error && (
+        <p>No organization is linked to your account yet.</p>
+      )}
 
       {orgId && (
         <div className="ep-overview-grid">
@@ -119,18 +133,26 @@ export function SettingsPanel() {
                 Time zone
                 <input
                   name="timeZone"
+                  data-guide-id="settings.timeZone"
                   value={settings.timeZone}
                   maxLength={64}
-                  onChange={(e) => setSettings({ ...settings, timeZone: e.target.value })}
+                  onChange={(e) =>
+                    setSettings({ ...settings, timeZone: e.target.value })
+                  }
                 />
               </label>
               <label>
                 Date format
                 <select
                   name="dateFormat"
+                  data-guide-id="settings.dateFormat"
                   value={settings.dateFormat}
                   onChange={(e) =>
-                    setSettings({ ...settings, dateFormat: e.target.value as OrganizationSettings['dateFormat'] })
+                    setSettings({
+                      ...settings,
+                      dateFormat: e.target
+                        .value as OrganizationSettings["dateFormat"],
+                    })
                   }
                 >
                   {DATE_FORMAT_OPTIONS.map((format) => (
@@ -145,10 +167,17 @@ export function SettingsPanel() {
                 <input
                   name="contentLanguage"
                   value={settings.contentLanguage}
-                  onChange={(e) => setSettings({ ...settings, contentLanguage: e.target.value })}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      contentLanguage: e.target.value,
+                    })
+                  }
                 />
               </label>
-              <button type="submit">Save settings</button>
+              <button type="submit" data-guide-id="settings.save">
+                Save settings
+              </button>
             </form>
           </Card>
 
@@ -158,18 +187,32 @@ export function SettingsPanel() {
             <form onSubmit={onRevoke}>
               <label>
                 Member user ID
-                <input name="memberId" value={memberId} onChange={(e) => setMemberId(e.target.value)} />
+                <input
+                  name="memberId"
+                  data-guide-id="settings.revoke.memberId"
+                  value={memberId}
+                  onChange={(e) => setMemberId(e.target.value)}
+                />
               </label>
-              <button type="submit">Revoke sessions</button>
+              <button type="submit" data-guide-id="settings.revoke.submit">
+                Revoke sessions
+              </button>
             </form>
           </Card>
 
           <Card>
             <h2>Data requests</h2>
-            <p>Requests are recorded for review. Nothing is exported or deleted automatically.</p>
+            <p>
+              Requests are recorded for review. Nothing is exported or deleted
+              automatically.
+            </p>
             <div>
               {DATA_REQUEST_KIND_OPTIONS.map((kind) => (
-                <button key={kind} type="button" onClick={() => onRequest(kind)}>
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => onRequest(kind)}
+                >
                   Request {kind}
                 </button>
               ))}

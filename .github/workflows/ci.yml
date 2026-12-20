@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run plan:validate
+      - run: npm run guide:validate
       - run: npm run redteam:gate
       - run: npm run tokens:check
       - run: npx vitest run --coverage

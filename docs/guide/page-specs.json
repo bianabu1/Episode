@@ -1,0 +1,97 @@
+{
+  "$comment": "Page specs for the in-product guide. Every apps/web/app/**/page.tsx route needs an entry. The article reviewedSpecHash must match the canonical hash of its spec entry (see scripts/guide-check.mjs).",
+  "pages": [
+    {
+      "id": "login",
+      "route": "/login",
+      "source": "apps/web/app/(shared)/login/page.tsx",
+      "purpose": "Sign in to an existing EPISODE account.",
+      "audience": ["customer", "client", "studio_admin", "platform_admin"],
+      "controls": [],
+      "articleId": "login"
+    },
+    {
+      "id": "access-denied",
+      "route": "/access-denied",
+      "source": "apps/web/app/(shared)/access-denied/page.tsx",
+      "purpose": "Explains that the current account cannot open this page.",
+      "audience": ["customer", "client", "studio_admin", "platform_admin"],
+      "controls": [],
+      "articleId": "access-denied"
+    },
+    {
+      "id": "customer-home",
+      "route": "/",
+      "source": "apps/web/app/(customer)/page.tsx",
+      "purpose": "Customer overview of the organization's campaigns and activity.",
+      "audience": ["customer"],
+      "controls": [],
+      "articleId": "customer-home"
+    },
+    {
+      "id": "campaigns",
+      "route": "/campaigns",
+      "source": "apps/web/src/campaigns/CampaignsPanel.tsx",
+      "purpose": "Browse, filter, and create campaigns for the organization.",
+      "audience": ["customer"],
+      "controls": [
+        { "id": "campaigns.filter.status", "label": "Status filter" },
+        { "id": "campaigns.create.form", "label": "New campaign form" },
+        { "id": "campaigns.create.title", "label": "Campaign title" },
+        { "id": "campaigns.create.submit", "label": "Create campaign button" }
+      ],
+      "articleId": "campaigns"
+    },
+    {
+      "id": "campaign-detail",
+      "route": "/campaigns/[id]",
+      "source": "apps/web/app/(customer)/campaigns/[id]/page.tsx",
+      "purpose": "View one campaign and its details.",
+      "audience": ["customer"],
+      "controls": [],
+      "articleId": "campaign-detail"
+    },
+    {
+      "id": "settings",
+      "route": "/settings",
+      "source": "apps/web/src/settings/SettingsPanel.tsx",
+      "purpose": "Change organization settings and sign out a member's sessions.",
+      "audience": ["customer"],
+      "controls": [
+        { "id": "settings.timeZone", "label": "Time zone" },
+        { "id": "settings.dateFormat", "label": "Date format" },
+        { "id": "settings.save", "label": "Save settings button" },
+        { "id": "settings.revoke.memberId", "label": "Member user ID" },
+        { "id": "settings.revoke.submit", "label": "Revoke sessions button" }
+      ],
+      "articleId": "settings"
+    },
+    {
+      "id": "client-home",
+      "route": "/client",
+      "source": "apps/web/app/(client)/client/page.tsx",
+      "purpose": "Client view of the campaigns and assets shared with the client.",
+      "audience": ["client"],
+      "controls": [],
+      "articleId": "client-home"
+    },
+    {
+      "id": "studio-admin",
+      "route": "/admin",
+      "source": "apps/web/app/(studio-admin)/admin/page.tsx",
+      "purpose": "Studio administration for team members and studios.",
+      "audience": ["studio_admin"],
+      "controls": [],
+      "articleId": "studio-admin"
+    },
+    {
+      "id": "platform-admin",
+      "route": "/platform",
+      "source": "apps/web/app/(platform-admin)/platform/page.tsx",
+      "purpose": "Platform-wide administration.",
+      "audience": ["platform_admin"],
+      "controls": [],
+      "articleId": "platform-admin"
+    }
+  ]
+}
