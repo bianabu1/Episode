@@ -68,7 +68,11 @@ function checkField(field: AssetTypeField, value: unknown): string | null {
       return value.length > max ? `${field.label} must be ${max} characters or fewer.` : null;
     }
     case 'number':
-      return typeof value === 'number' && Number.isFinite(value) ? null : `${field.label} must be a number.`;
+      // Limited to a range where JavaScript and jsonb print the same digits, so the size check stays exact.
+      return typeof value === 'number' &&
+        (value === 0 || (Math.abs(value) >= 1e-6 && Math.abs(value) <= 1e15))
+        ? null
+        : `${field.label} must be a number between 0.000001 and 1000000000000000.`;
     case 'boolean':
       return typeof value === 'boolean' ? null : `${field.label} must be true or false.`;
     case 'select':
@@ -100,8 +104,8 @@ export function validateAssetMetadata(type: AssetType, input: unknown): Metadata
     metadata[field.key] = value as string | number | boolean;
   }
 
-  // The database caps jsonb text, which adds one space after each colon and comma. Counting two
-  // extra bytes per key keeps this check at least as strict as the database check.
+  // The database caps jsonb text, which adds a space after each colon and comma. Two bytes per key
+  // covers that spacing.
   const size = Buffer.byteLength(JSON.stringify(metadata), 'utf8') + 2 * Object.keys(metadata).length;
   if (size > MAX_METADATA_BYTES) return fail('Metadata is too large.');
   return { ok: true, metadata };

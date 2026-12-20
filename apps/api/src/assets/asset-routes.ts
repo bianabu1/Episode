@@ -63,9 +63,8 @@ const listQuerySchema = z.object({
   q: z.string().trim().min(1).max(200).optional(),
 });
 
-const relationBodySchema = z
-  .object({ fromAssetId: uuid, toAssetId: uuid, relation: z.enum(ASSET_RELATIONS) })
-  .strict();
+// The source asset comes from the URL path; the body carries only the target.
+const relationBodySchema = z.object({ toAssetId: uuid, relation: z.enum(ASSET_RELATIONS) }).strict();
 
 const usageBodySchema = z.object({ context: z.string().trim().min(1).max(200) }).strict();
 

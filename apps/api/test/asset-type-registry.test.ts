@@ -163,7 +163,7 @@ describe('asset type registry', () => {
         method: 'POST',
         url: `${base()}/${assetId}/relationships`,
         headers: { cookie: creatorCookie },
-        payload: { fromAssetId: assetId, toAssetId: otherAssetId, relation },
+        payload: { toAssetId: otherAssetId, relation },
       });
     expect((await link('pairs_with')).statusCode).toBe(201);
     expect((await link('related_to')).statusCode).toBe(400);
@@ -182,22 +182,40 @@ describe('asset type registry', () => {
     expect(res.json<{ error: { code: string } }>().error.code).toBe('invalid_metadata');
   });
 
+  it('rejects numbers the size check cannot measure exactly', async () => {
+    await db.query(
+      "INSERT INTO asset_types (key, label, category, fields) VALUES ('scored_note', 'Scored note', 'brand', $1)",
+      [JSON.stringify([{ key: 'score', label: 'Score', type: 'number', required: false }])]
+    );
+    const res = await upload(creatorCookie, { assetType: 'scored_note', metadata: { score: 1e300 } });
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('invalid_metadata');
+  });
+
   it('refuses self-links and links across organizations', async () => {
     const assetId = await createdId();
     const selfLink = await app.inject({
       method: 'POST',
       url: `${base()}/${assetId}/relationships`,
       headers: { cookie: creatorCookie },
-      payload: { fromAssetId: assetId, toAssetId: assetId, relation: 'uses' },
+      payload: { toAssetId: assetId, relation: 'uses' },
     });
     expect(selfLink.statusCode).toBe(422);
+
+    const spoofedSource = await app.inject({
+      method: 'POST',
+      url: `${base()}/${assetId}/relationships`,
+      headers: { cookie: creatorCookie },
+      payload: { fromAssetId: assetId, toAssetId: assetId, relation: 'uses' },
+    });
+    expect(spoofedSource.statusCode).toBe(400);
 
     const otherAssetId = await createdId();
     const outsiderLink = await app.inject({
       method: 'POST',
       url: `${base()}/${assetId}/relationships`,
       headers: { cookie: outsiderCookie },
-      payload: { fromAssetId: assetId, toAssetId: otherAssetId, relation: 'uses' },
+      payload: { toAssetId: otherAssetId, relation: 'uses' },
     });
     expect(outsiderLink.statusCode).toBe(403);
   });
