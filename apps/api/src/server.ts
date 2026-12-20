@@ -5,6 +5,7 @@ import type { SqlClient } from '@episode/db';
 import { registerAccountRoutes } from './briefs/account-routes.ts';
 import { registerCampaignRoutes } from './campaigns/campaign-routes.ts';
 import { registerAssetRoutes } from './assets/asset-routes.ts';
+import { registerCharacterRoutes } from './characters/character-routes.ts';
 import { createMemoryAssetStorage, type AssetScanner, type AssetStorage } from './assets/asset-storage.ts';
 import { registerIdentityRoutes } from './identity-routes.ts';
 import { registerNotificationRoutes } from './notifications/notification-routes.ts';
@@ -112,6 +113,7 @@ export function buildServer({
     registerCampaignRoutes(app, db);
     registerAccountRoutes(app, db);
     registerAssetRoutes(app, db, { storage: assetStorage, scanner: assetScanner });
+    registerCharacterRoutes(app, db);
     registerReviewRoutes(app, db);
     registerTeamRoutes(app, db);
     registerNotificationRoutes(app, db);
