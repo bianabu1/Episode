@@ -16,9 +16,12 @@ import {
 import {
   ASSET_RELATIONS,
   RIGHTS_STATUSES,
+  SHA256_PATTERN,
   addAssetVersion,
+  archiveAsset,
   assetWriteAllowed,
   createAsset,
+  findAssetsBySha256,
   getAssetVersionForDownload,
   listAssetRelationships,
   listAssetUsage,
@@ -242,7 +245,58 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
     async (request, reply) => sendVersionContent(request, reply)
   );
 
+  // Duplicate warning (EP-0318): a read-only lookup by content hash. Uploads are never blocked by it.
+  app.get<{ Params: { orgId: string }; Querystring: { sha256?: string } }>(
+    `${base}/duplicates`,
+    { onRequest: requireSession },
+    async (request, reply) => {
+      const orgId = uuid.safeParse(request.params.orgId);
+      if (!orgId.success) return sendError(reply, request, 404, 'not_found', 'Organization not found.');
+      const sha256 = request.query.sha256;
+      if (typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256))
+        return sendError(
+          reply,
+          request,
+          400,
+          'validation_failed',
+          'sha256 must be 64 lowercase hex characters.'
+        );
+      try {
+        const matches = await findAssetsBySha256(client, {
+          tokenHash: hashToken(request.sessionToken!),
+          orgId: orgId.data,
+          sha256,
+        });
+        return { matches };
+      } catch (error) {
+        return handleStoreError(error, request, reply, { forbiddenAsNotFound: true });
+      }
+    }
+  );
+
   const assetPath = `${base}/:assetId`;
+
+  // Archive replaces delete (EP-0318). Archived assets stay downloadable and keep their history.
+  app.post<{ Params: { orgId: string; assetId: string } }>(
+    `${assetPath}/archive`,
+    { onRequest: requireSession },
+    async (request, reply) => {
+      const orgId = uuid.safeParse(request.params.orgId);
+      const assetId = uuid.safeParse(request.params.assetId);
+      if (!orgId.success || !assetId.success)
+        return sendError(reply, request, 404, 'not_found', 'Asset not found.');
+      try {
+        await archiveAsset(client, {
+          tokenHash: hashToken(request.sessionToken!),
+          orgId: orgId.data,
+          assetId: assetId.data,
+        });
+        return { ok: true };
+      } catch (error) {
+        return handleStoreError(error, request, reply, { forbiddenAsNotFound: false });
+      }
+    }
+  );
 
   app.post<{ Params: { orgId: string; assetId: string } }>(
     `${assetPath}/relationships`,

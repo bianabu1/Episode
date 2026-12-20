@@ -321,3 +321,51 @@ export async function listAssetUsage(
     usedAt: toIso(row.used_at),
   }));
 }
+
+export interface AssetDuplicateMatch {
+  assetId: string;
+  title: string;
+  assetType: string;
+  status: string;
+  currentVersion: number;
+  createdAt: string;
+}
+
+type DuplicateRow = {
+  id: string;
+  title: string;
+  asset_type: string;
+  status: string;
+  current_version: number;
+  created_at: Date | string;
+};
+
+export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
+
+// Read-only duplicate warning (EP-0318). The hash is computed by the client before upload.
+export async function findAssetsBySha256(
+  db: SqlClient,
+  input: { tokenHash: string; orgId: string; sha256: string }
+): Promise<AssetDuplicateMatch[]> {
+  const parsed = z.object({ ...authContext, sha256: z.string().regex(SHA256_PATTERN) }).parse(input);
+  const result = await db.query<DuplicateRow>(
+    'SELECT id, title, asset_type, status, current_version, created_at FROM find_assets_by_sha256($1, $2, $3)',
+    [parsed.tokenHash, parsed.orgId, parsed.sha256]
+  );
+  return result.rows.map((row) => ({
+    assetId: row.id,
+    title: row.title,
+    assetType: row.asset_type,
+    status: row.status,
+    currentVersion: Number(row.current_version),
+    createdAt: toIso(row.created_at),
+  }));
+}
+
+export async function archiveAsset(
+  db: SqlClient,
+  input: { tokenHash: string; orgId: string; assetId: string }
+): Promise<void> {
+  const parsed = z.object({ ...authContext, assetId: idSchema }).parse(input);
+  await db.query('SELECT archive_asset($1, $2, $3)', [parsed.tokenHash, parsed.orgId, parsed.assetId]);
+}

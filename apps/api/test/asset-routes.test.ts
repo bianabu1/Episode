@@ -5,7 +5,11 @@ import { migrate } from '@episode/db';
 import { hashToken } from '@episode/auth';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createMemoryAssetStorage, type AssetScanner, type AssetStorage } from '../src/assets/asset-storage.ts';
+import {
+  createMemoryAssetStorage,
+  type AssetScanner,
+  type AssetStorage,
+} from '../src/assets/asset-storage.ts';
 import { buildServer } from '../src/server.ts';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(64)]);
@@ -22,14 +26,19 @@ describe('asset routes', () => {
   let outsiderCookie: string;
 
   const insertUser = async (email: string): Promise<string> =>
-    (await db.query<{ id: string }>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id', [email, 'x'])).rows[0]!.id;
+    (
+      await db.query<{ id: string }>(
+        'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id',
+        [email, 'x']
+      )
+    ).rows[0]!.id;
 
   const cookieFor = async (userId: string): Promise<string> => {
     const raw = randomBytes(32).toString('hex');
-    await db.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [
-      hashToken(raw),
-      userId,
-    ]);
+    await db.query(
+      "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')",
+      [hashToken(raw), userId]
+    );
     return `episode_session=${raw}`;
   };
 
@@ -52,16 +61,27 @@ describe('asset routes', () => {
     db = new PGlite();
     await migrate(db);
     storage = createMemoryAssetStorage();
-    orgId = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('agency-a', 'A') RETURNING id")).rows[0]!.id;
-    otherOrgId = (await db.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('agency-b', 'B') RETURNING id")).rows[0]!.id;
+    orgId = (
+      await db.query<{ id: string }>(
+        "INSERT INTO organizations (slug, name) VALUES ('agency-a', 'A') RETURNING id"
+      )
+    ).rows[0]!.id;
+    otherOrgId = (
+      await db.query<{ id: string }>(
+        "INSERT INTO organizations (slug, name) VALUES ('agency-b', 'B') RETURNING id"
+      )
+    ).rows[0]!.id;
     const creator = await insertUser('creative@example.com');
     const viewer = await insertUser('viewer@example.com');
     const outsider = await insertUser('outsider@example.com');
     await db.query(
       `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'creative_manager'), ($1, $3, 'client_viewer')`,
-      [orgId, creator, viewer],
+      [orgId, creator, viewer]
     );
-    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [otherOrgId, outsider]);
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner')", [
+      otherOrgId,
+      outsider,
+    ]);
     creatorCookie = await cookieFor(creator);
     viewerCookie = await cookieFor(viewer);
     outsiderCookie = await cookieFor(outsider);
@@ -91,7 +111,11 @@ describe('asset routes', () => {
   });
 
   it('refuses HEIC and other ISO-family files that are not MP4 video', async () => {
-    const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic', 'ascii'), randomBytes(32)]);
+    const heic = Buffer.concat([
+      Buffer.from([0, 0, 0, 0x18]),
+      Buffer.from('ftypheic', 'ascii'),
+      randomBytes(32),
+    ]);
     const res = await upload(creatorCookie, heic);
     expect(res.statusCode).toBe(422);
     expect(res.json<{ error: { code: string } }>().error.code).toBe('unsupported_file_type');
@@ -194,5 +218,88 @@ describe('asset routes', () => {
       payload: { title: 'Logo', contentBase64: 'not base64!!' },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  describe('duplicate warning and archive (EP-0318)', () => {
+    const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+    const duplicates = (cookie: string, hash: string, org = orgId) =>
+      app.inject({
+        method: 'GET',
+        url: `/organizations/${org}/assets/duplicates?sha256=${hash}`,
+        headers: { cookie },
+      });
+
+    it('reports an existing asset with the same content hash', async () => {
+      const created = await upload(creatorCookie, PNG, { title: 'Original logo' });
+      const { assetId } = created.json<{ assetId: string }>();
+      const res = await duplicates(creatorCookie, sha(PNG));
+      expect(res.statusCode).toBe(200);
+      expect(res.json<{ matches: { assetId: string }[] }>().matches.map((m) => m.assetId)).toEqual([assetId]);
+    });
+
+    it('returns no matches for content that was never uploaded', async () => {
+      await upload(creatorCookie, PNG);
+      const res = await duplicates(creatorCookie, sha(EXE));
+      expect(res.json<{ matches: unknown[] }>().matches).toEqual([]);
+    });
+
+    it('rejects a malformed content hash', async () => {
+      const res = await duplicates(creatorCookie, 'not-a-hash');
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('hides duplicate matches from another tenant', async () => {
+      await upload(creatorCookie, PNG);
+      const res = await duplicates(outsiderCookie, sha(PNG), orgId);
+      expect(res.statusCode).toBe(404);
+      expect(res.body).not.toContain('"matches"');
+    });
+
+    it('archives an asset without deleting it, keeping it downloadable', async () => {
+      const created = await upload(creatorCookie, PNG);
+      const { assetId, versionId } = created.json<{ assetId: string; versionId: string }>();
+      const archived = await app.inject({
+        method: 'POST',
+        url: `${base()}/${assetId}/archive`,
+        headers: { cookie: creatorCookie },
+      });
+      expect(archived.statusCode).toBe(200);
+      const listed = await app.inject({ method: 'GET', url: base(), headers: { cookie: creatorCookie } });
+      const [asset] = listed.json<{ assets: { status: string }[] }>().assets;
+      expect(asset?.status).toBe('archived');
+      const download = await app.inject({
+        method: 'GET',
+        url: `${base()}/${assetId}/versions/${versionId}/content`,
+        headers: { cookie: creatorCookie },
+      });
+      expect(download.statusCode).toBe(200);
+    });
+
+    it('treats archiving an already archived asset as a no-op', async () => {
+      const { assetId } = (await upload(creatorCookie, PNG)).json<{ assetId: string }>();
+      const url = `${base()}/${assetId}/archive`;
+      await app.inject({ method: 'POST', url, headers: { cookie: creatorCookie } });
+      const again = await app.inject({ method: 'POST', url, headers: { cookie: creatorCookie } });
+      expect(again.statusCode).toBe(200);
+    });
+
+    it('forbids a client viewer from archiving', async () => {
+      const { assetId } = (await upload(creatorCookie, PNG)).json<{ assetId: string }>();
+      const res = await app.inject({
+        method: 'POST',
+        url: `${base()}/${assetId}/archive`,
+        headers: { cookie: viewerCookie },
+      });
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('returns not found when archiving an asset that does not exist', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: `${base()}/${randomUUID()}/archive`,
+        headers: { cookie: creatorCookie },
+      });
+      expect(res.statusCode).toBe(404);
+    });
   });
 });
