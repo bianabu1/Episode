@@ -11,6 +11,7 @@ function recordingApi(response: unknown) {
       return response as T;
     },
     post: async <T>() => response as T,
+    put: async <T>() => response as T,
     patch: async <T>() => response as T,
   };
   return { api, paths };

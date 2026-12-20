@@ -15,7 +15,10 @@ export interface Crumb {
 export const SURFACE_NAV: Record<Surface, { title: string; nav: readonly NavItem[] }> = {
   customer: {
     title: t('surface.customer.title'),
-    nav: [{ label: t('nav.overview'), href: '/' }],
+    nav: [
+      { label: t('nav.overview'), href: '/' },
+      { label: t('nav.settings'), href: '/settings' },
+    ],
   },
   'studio-admin': {
     title: t('surface.studio-admin.title'),

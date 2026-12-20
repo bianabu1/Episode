@@ -15,6 +15,10 @@ function recordingApi(response: unknown = {}) {
       calls.push({ method: 'POST', path, body });
       return response as T;
     },
+    put: async <T>(path: string, body: unknown) => {
+      calls.push({ method: 'PUT', path, body });
+      return response as T;
+    },
     patch: async <T>(path: string, body: unknown) => {
       calls.push({ method: 'PATCH', path, body });
       return response as T;

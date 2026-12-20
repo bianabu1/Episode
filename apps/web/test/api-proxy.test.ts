@@ -13,22 +13,26 @@ describe('api proxy allowlist', () => {
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/${CAMPAIGN}`)).toBe(true);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/${CAMPAIGN}/transitions`)).toBe(true);
     expect(isAllowedApiPath(`/organizations/${ORG}/overview`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/settings`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/data-requests`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/members/${CAMPAIGN}/sessions/revoke`)).toBe(true);
   });
 
   it('refuses paths outside the allowlist, traversal, and non-UUID ids', () => {
     expect(isAllowedApiPath('/health/ready')).toBe(false);
     expect(isAllowedApiPath('/auth/logout')).toBe(false);
     expect(isAllowedApiPath(`/organizations/${ORG}/members`)).toBe(false);
+    expect(isAllowedApiPath(`/organizations/${ORG}/members/not-a-uuid/sessions/revoke`)).toBe(false);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/../../me`)).toBe(false);
     expect(isAllowedApiPath(`/organizations/not-a-uuid/campaigns`)).toBe(false);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/${CAMPAIGN}/extra`)).toBe(false);
   });
 
-  it('allows only GET, POST and PATCH methods', () => {
+  it('allows only GET, POST, PUT and PATCH methods', () => {
     expect(isAllowedMethod('GET')).toBe(true);
     expect(isAllowedMethod('PATCH')).toBe(true);
+    expect(isAllowedMethod('PUT')).toBe(true);
     expect(isAllowedMethod('DELETE')).toBe(false);
-    expect(isAllowedMethod('PUT')).toBe(false);
   });
 
   it('requires a same-origin Origin header for state-changing methods only', () => {

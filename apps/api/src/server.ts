@@ -10,6 +10,7 @@ import { registerIdentityRoutes } from './identity-routes.ts';
 import { registerNotificationRoutes } from './notifications/notification-routes.ts';
 import { registerReviewRoutes } from './reviews/review-routes.ts';
 import { registerOverviewRoutes } from './overview/overview-routes.ts';
+import { registerSettingsRoutes } from './settings/settings-routes.ts';
 import { registerTeamRoutes } from './teams/team-routes.ts';
 
 export interface BuildServerOptions {
@@ -111,6 +112,7 @@ export function buildServer({
     registerTeamRoutes(app, db);
     registerNotificationRoutes(app, db);
     registerOverviewRoutes(app, db);
+    registerSettingsRoutes(app, db);
   }
 
   return app;

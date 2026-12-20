@@ -10,9 +10,12 @@ const ALLOWED_PATHS: readonly RegExp[] = [
   new RegExp(`^/organizations/${UUID}/campaigns/${UUID}$`),
   new RegExp(`^/organizations/${UUID}/campaigns/${UUID}/transitions$`),
   new RegExp(`^/organizations/${UUID}/overview$`),
+  new RegExp(`^/organizations/${UUID}/settings$`),
+  new RegExp(`^/organizations/${UUID}/data-requests$`),
+  new RegExp(`^/organizations/${UUID}/members/${UUID}/sessions/revoke$`),
 ];
 
-export const PROXY_METHODS = ['GET', 'POST', 'PATCH'] as const;
+export const PROXY_METHODS = ['GET', 'POST', 'PUT', 'PATCH'] as const;
 export type ProxyMethod = (typeof PROXY_METHODS)[number];
 
 export function isAllowedApiPath(path: string): boolean {

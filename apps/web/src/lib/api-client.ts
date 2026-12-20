@@ -20,12 +20,13 @@ export interface ApiClientOptions {
 
 export interface ApiClient {
   get<T>(path: string): Promise<T>;
-  post<T>(path: string, body: unknown): Promise<T>;
+  post<T>(path: string, body?: unknown): Promise<T>;
+  put<T>(path: string, body: unknown): Promise<T>;
   patch<T>(path: string, body: unknown): Promise<T>;
 }
 
 export function createApiClient({ baseUrl, timeoutMs, fetchImpl = fetch }: ApiClientOptions): ApiClient {
-  async function send<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
+  async function send<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, body?: unknown): Promise<T> {
     const signal = AbortSignal.timeout(timeoutMs);
     const headers: Record<string, string> = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
@@ -57,12 +58,14 @@ export function createApiClient({ baseUrl, timeoutMs, fetchImpl = fetch }: ApiCl
         requestId,
       );
     }
+    if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
 
   return {
     get: <T>(path: string) => send<T>('GET', path),
-    post: <T>(path: string, body: unknown) => send<T>('POST', path, body),
+    post: <T>(path: string, body?: unknown) => send<T>('POST', path, body),
+    put: <T>(path: string, body: unknown) => send<T>('PUT', path, body),
     patch: <T>(path: string, body: unknown) => send<T>('PATCH', path, body),
   };
 }

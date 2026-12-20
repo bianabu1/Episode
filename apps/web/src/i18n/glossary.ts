@@ -7,6 +7,7 @@ export const GLOSSARY = {
   'surface.client.title': 'Client workspace',
   'surface.platform-admin.title': 'Platform administration',
   'nav.overview': 'Overview',
+  'nav.settings': 'Settings',
   'crumb.home': 'Home',
   'discard.unsaved': 'You have unsaved changes. Switching organization will discard them. Continue?',
   'list.summary': '{count} items',
