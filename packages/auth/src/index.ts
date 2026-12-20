@@ -97,12 +97,21 @@ export async function listOrganizations(client: SqlClient, token: string): Promi
   return result.rows.filter((r) => isOrgRole(r.role)).map((r) => ({ ...r, role: r.role as OrgRole }));
 }
 
-export async function createOrganization(client: SqlClient, token: string, slug: string, name: string): Promise<string> {
+export type WorkspaceKind = 'agency' | 'direct_brand';
+
+export async function createOrganization(
+  client: SqlClient,
+  token: string,
+  slug: string,
+  name: string,
+  kind: WorkspaceKind = 'agency',
+): Promise<string> {
   try {
-    const result = await client.query<{ create_organization: string }>('SELECT create_organization($1, $2, $3)', [
+    const result = await client.query<{ create_organization: string }>('SELECT create_organization($1, $2, $3, $4)', [
       hashToken(token),
       slug,
       name,
+      kind,
     ]);
     return result.rows[0]!.create_organization;
   } catch (error) {

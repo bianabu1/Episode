@@ -12,6 +12,7 @@ import { registerReviewRoutes } from './reviews/review-routes.ts';
 import { registerOverviewRoutes } from './overview/overview-routes.ts';
 import { registerSettingsRoutes } from './settings/settings-routes.ts';
 import { registerTeamRoutes } from './teams/team-routes.ts';
+import { registerWorkspaceRoutes } from './workspace/workspace-routes.ts';
 
 export interface BuildServerOptions {
   config: AppConfig;
@@ -113,6 +114,7 @@ export function buildServer({
     registerNotificationRoutes(app, db);
     registerOverviewRoutes(app, db);
     registerSettingsRoutes(app, db);
+    registerWorkspaceRoutes(app, db);
   }
 
   return app;

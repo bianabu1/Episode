@@ -31,6 +31,7 @@ const organizationSchema = z
       .string()
       .regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, 'lowercase letters, digits and hyphens'),
     name: z.string().trim().min(1).max(120),
+    workspaceKind: z.enum(['agency', 'direct_brand']).default('agency'),
   })
   .strict();
 
@@ -157,7 +158,13 @@ export function registerIdentityRoutes(app: FastifyInstance, client: SqlClient, 
       return sendError(reply, request, 400, 'validation_failed', 'Organization slug or name is invalid.');
     }
     try {
-      const id = await createOrganization(client, request.sessionToken!, parsed.data.slug, parsed.data.name);
+      const id = await createOrganization(
+        client,
+        request.sessionToken!,
+        parsed.data.slug,
+        parsed.data.name,
+        parsed.data.workspaceKind,
+      );
       return reply.code(201).send({ id });
     } catch (error) {
       if (error instanceof AuthError) {
