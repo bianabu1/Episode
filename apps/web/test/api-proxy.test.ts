@@ -12,6 +12,7 @@ describe('api proxy allowlist', () => {
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns`)).toBe(true);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/${CAMPAIGN}`)).toBe(true);
     expect(isAllowedApiPath(`/organizations/${ORG}/campaigns/${CAMPAIGN}/transitions`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/overview`)).toBe(true);
   });
 
   it('refuses paths outside the allowlist, traversal, and non-UUID ids', () => {

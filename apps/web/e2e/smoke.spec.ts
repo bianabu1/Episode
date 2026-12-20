@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('customer home renders with the dark design tokens applied', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'EPISODE' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 
   const canvas = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--ep-color-bg-canvas').trim(),

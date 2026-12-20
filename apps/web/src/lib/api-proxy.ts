@@ -9,6 +9,7 @@ const ALLOWED_PATHS: readonly RegExp[] = [
   new RegExp(`^/organizations/${UUID}/campaigns$`),
   new RegExp(`^/organizations/${UUID}/campaigns/${UUID}$`),
   new RegExp(`^/organizations/${UUID}/campaigns/${UUID}/transitions$`),
+  new RegExp(`^/organizations/${UUID}/overview$`),
 ];
 
 export const PROXY_METHODS = ['GET', 'POST', 'PATCH'] as const;
