@@ -165,6 +165,20 @@ describe('settings routes', () => {
     expect(still.statusCode).toBe(200);
   });
 
+  it('fails closed on cross-member revocation when the function owner cannot bypass RLS', async () => {
+    await db.query('CREATE ROLE rls_owner NOLOGIN NOBYPASSRLS');
+    await db.query('GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO rls_owner');
+    await db.query('ALTER FUNCTION revoke_member_sessions(text, uuid, uuid) OWNER TO rls_owner');
+    const res = await app.inject({
+      method: 'POST',
+      url: `/organizations/${orgId}/members/${creatorId}/sessions/revoke`,
+      headers: { cookie: adminCookie },
+    });
+    expect(res.statusCode).toBe(403);
+    const still = await app.inject({ method: 'GET', url: settingsUrl(), headers: { cookie: creatorCookie } });
+    expect(still.statusCode).toBe(200);
+  });
+
   it('lets a member revoke their own sessions', async () => {
     const res = await app.inject({
       method: 'POST',

@@ -134,7 +134,12 @@ BEGIN
     END IF;
     -- sessions carry no org column, so revocation is user-global. Refuse
     -- when the target belongs to another org, so one tenant cannot sign out
-    -- or bypass owner protection in another tenant.
+    -- or bypass owner protection in another tenant. memberships is FORCE RLS,
+    -- so this lookup only sees other orgs when the function owner can bypass
+    -- RLS. Fail closed otherwise.
+    IF NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = current_user AND (r.rolsuper OR r.rolbypassrls)) THEN
+      RAISE EXCEPTION 'sessions cannot be revoked' USING ERRCODE = '42501';
+    END IF;
     IF EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = p_user AND m.org_id <> p_org) THEN
       RAISE EXCEPTION 'sessions cannot be revoked' USING ERRCODE = '42501';
     END IF;
