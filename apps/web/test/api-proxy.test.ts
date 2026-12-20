@@ -18,6 +18,17 @@ describe('api proxy allowlist', () => {
     expect(isAllowedApiPath(`/organizations/${ORG}/members/${CAMPAIGN}/sessions/revoke`)).toBe(true);
   });
 
+  it('allows the asset paths the upload UI uses and no others', () => {
+    const ASSET = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e';
+    expect(isAllowedApiPath('/asset-types')).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/assets`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/assets/duplicates`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/assets/${ASSET}/versions`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/assets/${ASSET}/archive`)).toBe(true);
+    expect(isAllowedApiPath(`/organizations/${ORG}/assets/${ASSET}/relationships`)).toBe(false);
+    expect(isAllowedApiPath(`/organizations/${ORG}/assets/${ASSET}/versions/${CAMPAIGN}/content`)).toBe(false);
+  });
+
   it('refuses paths outside the allowlist, traversal, and non-UUID ids', () => {
     expect(isAllowedApiPath('/health/ready')).toBe(false);
     expect(isAllowedApiPath('/auth/logout')).toBe(false);
