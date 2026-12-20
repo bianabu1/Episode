@@ -132,6 +132,12 @@ BEGIN
     IF v_role = 'organization_admin' AND v_target_role = 'organization_owner' THEN
       RAISE EXCEPTION 'sessions cannot be revoked' USING ERRCODE = '42501';
     END IF;
+    -- sessions carry no org column, so revocation is user-global. Refuse
+    -- when the target belongs to another org, so one tenant cannot sign out
+    -- or bypass owner protection in another tenant.
+    IF EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = p_user AND m.org_id <> p_org) THEN
+      RAISE EXCEPTION 'sessions cannot be revoked' USING ERRCODE = '42501';
+    END IF;
   END IF;
 
   UPDATE sessions SET revoked_at = now()

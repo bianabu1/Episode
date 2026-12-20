@@ -14,7 +14,7 @@ EP-0312 gives organization administrators a place to set the organization profil
 - **Who can write settings.** Agency roles only, through the same `campaign_actor` check as earlier phases. Client viewers get 404 on read (ADR 0032).
 - **Validation.** Time zones are checked against `pg_timezone_names`. Date formats are restricted to a fixed list.
 - **Session revocation.** Owners and admins may revoke any non-owner member's sessions. An admin cannot touch an owner. Members may revoke their own sessions. Each revocation writes an `audit_log` entry from the SECURITY DEFINER function.
-- **Revocation is global to the user.** `sessions` has no org column, so revoking a member's sessions also signs them out of other organizations. This cross-tenant effect is accepted for now and flagged for review. Per-organization scoping would need a schema change.
+- **Revocation is global to the user, so it is limited to single-org members.** `sessions` has no org column, so revoking a session signs the user out everywhere. An owner or admin may therefore revoke another member only when that user has no membership in any other organization. Otherwise the call returns 403. A user may always revoke their own sessions. Per-organization scoping would need a schema change.
 - **Session listing exposes no token hashes.** Per-session listing is deferred.
 - **Data requests are recorded only.** `export` and `deletion` requests are stored with status `pending` and are never executed. Retention policy is undecided and deferred.
 

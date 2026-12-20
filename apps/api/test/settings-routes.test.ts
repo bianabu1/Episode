@@ -150,6 +150,21 @@ describe('settings routes', () => {
     expect(still.statusCode).toBe(200);
   });
 
+  it('stops an admin from revoking a member who belongs to another organization', async () => {
+    await db.query(
+      "INSERT INTO memberships (org_id, user_id, role) SELECT id, $1, 'creative_manager' FROM organizations WHERE slug = 'agency-b'",
+      [creatorId],
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: `/organizations/${orgId}/members/${creatorId}/sessions/revoke`,
+      headers: { cookie: adminCookie },
+    });
+    expect(res.statusCode).toBe(403);
+    const still = await app.inject({ method: 'GET', url: settingsUrl(), headers: { cookie: creatorCookie } });
+    expect(still.statusCode).toBe(200);
+  });
+
   it('lets a member revoke their own sessions', async () => {
     const res = await app.inject({
       method: 'POST',
