@@ -7,17 +7,24 @@ import { createSessionGuard } from '../session-guard.ts';
 import { createStoreErrorHandler, sendError, validationMessage as zodMessage } from '../store-http-errors.ts';
 import { sniffAssetType, type SniffedType } from './asset-sniff.ts';
 import type { AssetScanner, AssetStorage } from './asset-storage.ts';
+import { findAssetType, listAssetTypes, validateAssetMetadata } from './asset-types.ts';
 import {
+  ASSET_RELATIONS,
   RIGHTS_STATUSES,
   addAssetVersion,
   assetWriteAllowed,
   createAsset,
   getAssetVersionForDownload,
+  listAssetRelationships,
+  listAssetUsage,
   listAssets,
+  recordAssetUsage,
+  setAssetRelationship,
 } from './asset-store.ts';
 
-// HTTP surface for the asset library (EP-0307). Files travel as base64 inside JSON so no
-// multipart parser is needed. The type is sniffed from the bytes, never taken from the client.
+// HTTP surface for the asset library (EP-0307, extended by EP-0317). Files travel as base64 inside
+// JSON so no multipart parser is needed. The sniffed file type is separate from the registry
+// asset type, which the client chooses and the server validates against asset_types.
 // Storage keys are server-generated; clients never choose them.
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -39,13 +46,25 @@ const createBodySchema = z
     title: z.string().trim().min(1).max(200),
     tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
     rightsStatus: z.enum(RIGHTS_STATUSES).default('unknown'),
+    assetType: z.string().default('other'),
+    metadata: z.record(z.string(), z.unknown()).default({}),
     contentBase64,
   })
   .strict();
 
-const versionBodySchema = z
-  .object({ expectedVersion: z.number().int().min(1), contentBase64 })
+const listQuerySchema = z.object({
+  type: z.string().optional(),
+  tag: z.string().trim().min(1).max(40).optional(),
+  q: z.string().trim().min(1).max(200).optional(),
+});
+
+const relationBodySchema = z
+  .object({ fromAssetId: uuid, toAssetId: uuid, relation: z.enum(ASSET_RELATIONS) })
   .strict();
+
+const usageBodySchema = z.object({ context: z.string().trim().min(1).max(200) }).strict();
+
+const versionBodySchema = z.object({ expectedVersion: z.number().int().min(1), contentBase64 }).strict();
 
 type IngestFailure = { status: number; code: string; message: string };
 type Ingested = { bytes: Buffer; type: SniffedType; scanStatus: 'pending' | 'clean' };
@@ -62,13 +81,17 @@ function validationMessage(error: z.ZodError): string {
 
 // Sniff first so unsupported files never reach the scanner or storage. The scanner runs before
 // any bytes are stored, so an infected file leaves nothing behind.
-async function ingestContent(content: string, scanner: AssetScanner | undefined): Promise<Ingested | IngestFailure> {
+async function ingestContent(
+  content: string,
+  scanner: AssetScanner | undefined
+): Promise<Ingested | IngestFailure> {
   const bytes = Buffer.from(content, 'base64');
   if (bytes.length === 0 || bytes.length > MAX_FILE_BYTES) {
     return { status: 400, code: 'validation_failed', message: 'File is empty or too large.' };
   }
   const type = sniffAssetType(bytes);
-  if (!type) return { status: 422, code: 'unsupported_file_type', message: 'This file type is not supported.' };
+  if (!type)
+    return { status: 422, code: 'unsupported_file_type', message: 'This file type is not supported.' };
   if (!scanner) return { bytes, type, scanStatus: 'pending' };
   if ((await scanner.scan(bytes)) === 'infected') {
     return { status: 422, code: 'malware_detected', message: 'This file was rejected by the malware scan.' };
@@ -94,26 +117,46 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
   app.get<{ Params: { orgId: string } }>(base, { onRequest: requireSession }, async (request, reply) => {
     const orgId = uuid.safeParse(request.params.orgId);
     if (!orgId.success) return sendError(reply, request, 404, 'not_found', 'Organization not found.');
+    const query = listQuerySchema.safeParse(request.query);
+    if (!query.success)
+      return sendError(reply, request, 400, 'validation_failed', validationMessage(query.error));
     try {
-      const assets = await listAssets(client, { tokenHash: hashToken(request.sessionToken!), orgId: orgId.data });
+      const assets = await listAssets(client, {
+        tokenHash: hashToken(request.sessionToken!),
+        orgId: orgId.data,
+        assetType: query.data.type,
+        tag: query.data.tag,
+        query: query.data.q,
+      });
       return { assets };
     } catch (error) {
       return handleStoreError(error, request, reply, { forbiddenAsNotFound: true });
     }
   });
 
+  app.get('/asset-types', { onRequest: requireSession }, async () => ({
+    assetTypes: await listAssetTypes(client),
+  }));
+
   app.post<{ Params: { orgId: string } }>(base, routeOptions, async (request, reply) => {
     const orgId = uuid.safeParse(request.params.orgId);
     if (!orgId.success) return sendError(reply, request, 404, 'not_found', 'Organization not found.');
     const body = createBodySchema.safeParse(request.body);
-    if (!body.success) return sendError(reply, request, 400, 'validation_failed', validationMessage(body.error));
+    if (!body.success)
+      return sendError(reply, request, 400, 'validation_failed', validationMessage(body.error));
     const tokenHash = hashToken(request.sessionToken!);
     try {
       if (!(await assetWriteAllowed(client, { tokenHash, orgId: orgId.data }))) {
         return sendError(reply, request, 403, 'forbidden', 'You are not allowed to do that.');
       }
+      const assetType = await findAssetType(client, body.data.assetType);
+      if (!assetType)
+        return sendError(reply, request, 422, 'unknown_asset_type', 'This asset type is not supported.');
+      const metadata = validateAssetMetadata(assetType, body.data.metadata);
+      if (!metadata.ok) return sendError(reply, request, 422, 'invalid_metadata', metadata.message);
       const ingested = await ingestContent(body.data.contentBase64, deps.scanner);
-      if (isFailure(ingested)) return sendError(reply, request, ingested.status, ingested.code, ingested.message);
+      if (isFailure(ingested))
+        return sendError(reply, request, ingested.status, ingested.code, ingested.message);
 
       const assetId = randomUUID();
       const versionId = randomUUID();
@@ -126,6 +169,8 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
         folder: body.data.folder,
         title: body.data.title,
         kind: ingested.type.kind,
+        assetType: assetType.key,
+        metadata: metadata.metadata,
         tags: body.data.tags,
         rightsStatus: body.data.rightsStatus,
         version: {
@@ -149,16 +194,19 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
     async (request, reply) => {
       const orgId = uuid.safeParse(request.params.orgId);
       const assetId = uuid.safeParse(request.params.assetId);
-      if (!orgId.success || !assetId.success) return sendError(reply, request, 404, 'not_found', 'Asset not found.');
+      if (!orgId.success || !assetId.success)
+        return sendError(reply, request, 404, 'not_found', 'Asset not found.');
       const body = versionBodySchema.safeParse(request.body);
-      if (!body.success) return sendError(reply, request, 400, 'validation_failed', validationMessage(body.error));
+      if (!body.success)
+        return sendError(reply, request, 400, 'validation_failed', validationMessage(body.error));
       const tokenHash = hashToken(request.sessionToken!);
       try {
         if (!(await assetWriteAllowed(client, { tokenHash, orgId: orgId.data }))) {
           return sendError(reply, request, 403, 'forbidden', 'You are not allowed to do that.');
         }
         const ingested = await ingestContent(body.data.contentBase64, deps.scanner);
-        if (isFailure(ingested)) return sendError(reply, request, ingested.status, ingested.code, ingested.message);
+        if (isFailure(ingested))
+          return sendError(reply, request, ingested.status, ingested.code, ingested.message);
 
         const versionId = randomUUID();
         const storageKey = storageKeyFor(orgId.data, assetId.data, versionId);
@@ -181,18 +229,113 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
       } catch (error) {
         return handleStoreError(error, request, reply, { forbiddenAsNotFound: false });
       }
-    },
+    }
   );
 
   app.get<{ Params: { orgId: string; assetId: string; versionId: string } }>(
     `${base}/:assetId/versions/:versionId/content`,
     { onRequest: requireSession },
-    async (request, reply) => sendVersionContent(request, reply),
+    async (request, reply) => sendVersionContent(request, reply)
+  );
+
+  const assetPath = `${base}/:assetId`;
+
+  app.post<{ Params: { orgId: string; assetId: string } }>(
+    `${assetPath}/relationships`,
+    routeOptions,
+    async (request, reply) => {
+      const orgId = uuid.safeParse(request.params.orgId);
+      const assetId = uuid.safeParse(request.params.assetId);
+      if (!orgId.success || !assetId.success)
+        return sendError(reply, request, 404, 'not_found', 'Asset not found.');
+      const body = relationBodySchema.safeParse(request.body);
+      if (!body.success)
+        return sendError(reply, request, 400, 'validation_failed', validationMessage(body.error));
+      try {
+        await setAssetRelationship(client, {
+          tokenHash: hashToken(request.sessionToken!),
+          orgId: orgId.data,
+          fromAssetId: assetId.data,
+          toAssetId: body.data.toAssetId,
+          relation: body.data.relation,
+        });
+        return reply.code(201).send({ ok: true });
+      } catch (error) {
+        return handleStoreError(error, request, reply, { forbiddenAsNotFound: false });
+      }
+    }
+  );
+
+  app.get<{ Params: { orgId: string; assetId: string } }>(
+    `${assetPath}/relationships`,
+    { onRequest: requireSession },
+    async (request, reply) => {
+      const orgId = uuid.safeParse(request.params.orgId);
+      const assetId = uuid.safeParse(request.params.assetId);
+      if (!orgId.success || !assetId.success)
+        return sendError(reply, request, 404, 'not_found', 'Asset not found.');
+      try {
+        const relationships = await listAssetRelationships(client, {
+          tokenHash: hashToken(request.sessionToken!),
+          orgId: orgId.data,
+          assetId: assetId.data,
+        });
+        return { relationships };
+      } catch (error) {
+        return handleStoreError(error, request, reply, { forbiddenAsNotFound: true });
+      }
+    }
+  );
+
+  app.post<{ Params: { orgId: string; assetId: string } }>(
+    `${assetPath}/usage`,
+    routeOptions,
+    async (request, reply) => {
+      const orgId = uuid.safeParse(request.params.orgId);
+      const assetId = uuid.safeParse(request.params.assetId);
+      if (!orgId.success || !assetId.success)
+        return sendError(reply, request, 404, 'not_found', 'Asset not found.');
+      const body = usageBodySchema.safeParse(request.body);
+      if (!body.success)
+        return sendError(reply, request, 400, 'validation_failed', validationMessage(body.error));
+      try {
+        const usageId = await recordAssetUsage(client, {
+          tokenHash: hashToken(request.sessionToken!),
+          orgId: orgId.data,
+          assetId: assetId.data,
+          context: body.data.context,
+        });
+        return reply.code(201).send({ usageId });
+      } catch (error) {
+        return handleStoreError(error, request, reply, { forbiddenAsNotFound: false });
+      }
+    }
+  );
+
+  app.get<{ Params: { orgId: string; assetId: string } }>(
+    `${assetPath}/usage`,
+    { onRequest: requireSession },
+    async (request, reply) => {
+      const orgId = uuid.safeParse(request.params.orgId);
+      const assetId = uuid.safeParse(request.params.assetId);
+      if (!orgId.success || !assetId.success)
+        return sendError(reply, request, 404, 'not_found', 'Asset not found.');
+      try {
+        const usage = await listAssetUsage(client, {
+          tokenHash: hashToken(request.sessionToken!),
+          orgId: orgId.data,
+          assetId: assetId.data,
+        });
+        return { usage };
+      } catch (error) {
+        return handleStoreError(error, request, reply, { forbiddenAsNotFound: true });
+      }
+    }
   );
 
   async function sendVersionContent(
     request: FastifyRequest<{ Params: { orgId: string; assetId: string; versionId: string } }>,
-    reply: FastifyReply,
+    reply: FastifyReply
   ) {
     const orgId = uuid.safeParse(request.params.orgId);
     const assetId = uuid.safeParse(request.params.assetId);
@@ -209,7 +352,13 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
       });
       const bytes = await deps.storage.get(download.storageKey);
       if (!bytes || createHash('sha256').update(bytes).digest('hex') !== download.sha256) {
-        return sendError(reply, request, 500, 'integrity_failed', 'This file could not be read. Contact support.');
+        return sendError(
+          reply,
+          request,
+          500,
+          'integrity_failed',
+          'This file could not be read. Contact support.'
+        );
       }
       return reply
         .header('Content-Type', download.contentType)
