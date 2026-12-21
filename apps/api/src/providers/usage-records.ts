@@ -142,21 +142,28 @@ export async function runBillable<T>(
   operation: () => Promise<{ value: T; actualMicros?: number; adjustmentMicros?: number; creditsCharged?: number }>,
 ): Promise<T> {
   const usageId = port.record(request);
+  let result: Awaited<ReturnType<typeof operation>>;
   try {
-    const result = await operation();
-    port.settle(usageId, {
-      outcome: 'succeeded',
-      actualMicros: result.actualMicros,
-      adjustmentMicros: result.adjustmentMicros,
-      creditsCharged: result.creditsCharged,
-    });
-    return result.value;
+    result = await operation();
   } catch (error) {
     port.settle(usageId, {
       outcome: error instanceof UnknownProviderOutcomeError ? 'unknown' : 'failed',
     });
     throw error;
   }
+  try {
+    port.settle(usageId, {
+      outcome: 'succeeded',
+      actualMicros: result.actualMicros,
+      adjustmentMicros: result.adjustmentMicros,
+      creditsCharged: result.creditsCharged,
+    });
+  } catch (error) {
+    // The provider already ran the call, so the cost is unknown rather than failed.
+    port.settle(usageId, { outcome: 'unknown' });
+    throw error;
+  }
+  return result.value;
 }
 
 // Estimates and actuals are summed separately. A record's best-known cost is its actual when it

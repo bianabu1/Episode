@@ -9,7 +9,7 @@ Every billable provider call costs money. Without a record written before the ca
 ## Decision
 
 1. **Record before the call.** `runBillable` in `apps/api/src/providers/usage-records.ts` writes a `pending` record with the estimate before it invokes the operation. The operation cannot run without a record.
-2. **Settle after the call.** On success the record is settled as `succeeded`. Any other error settles it as `failed`, or as `unknown` when the error is `UnknownProviderOutcomeError` (for example a timeout after submission). The original error is rethrown.
+2. **Settle after the call.** On success the record is settled as `succeeded`. Any other error settles it as `failed`, or as `unknown` when the error is `UnknownProviderOutcomeError` (for example a timeout after submission). The original error is rethrown. If the provider succeeded but the success settlement is rejected (for example an invalid actual), the record is settled as `unknown`, never `failed`, because the call did run.
 3. **Estimate and actual are separate.** `amountKind` is `actual` only when the provider reported an actual cost. Otherwise it stays `estimate`. `estimatedMicros` is never overwritten by an actual.
 4. **Money in integers.** All amounts are integer micro-USD. Non-integer, negative, or unsafe values are rejected. Adjustments may be negative, but the net actual cost may not go below zero.
 5. **Settle once.** A record can be settled only once. A second settlement throws.

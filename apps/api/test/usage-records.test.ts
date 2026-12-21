@@ -50,6 +50,15 @@ describe('runBillable', () => {
     expect(port.listForJob('job-1')[0]).toMatchObject({ outcome: 'succeeded', amountKind: 'estimate', actualMicros: null });
   });
 
+  it('does not settle a successful call as failed when its actual cost is invalid', async () => {
+    const port = createInMemoryUsageRecords();
+
+    await expect(
+      runBillable(port, request(), async () => ({ value: 'ok', actualMicros: 1.5 })),
+    ).rejects.toThrow(RangeError);
+    expect(port.listForJob('job-1')[0]?.outcome).toBe('unknown');
+  });
+
   it('settles a plain failure as failed and rethrows the original error', async () => {
     const port = createInMemoryUsageRecords();
     const boom = new Error('provider rejected request');
