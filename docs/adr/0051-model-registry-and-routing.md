@@ -8,6 +8,10 @@ Accepted. This is a recommended default. The owner has not yet confirmed it.
 
 EP-0402 (build guide around line 288) asks for a registry of providers and models and routing by task, quality, latency, availability, price, user preference and provider restriction. Every generation must record the provider and model used, and every routing decision must log its reason. EP-0401 (ADR 0050) defines capability provenance, so routing must respect it.
 
+## Input validation
+
+Registry entries and task limits must be finite and in range. NaN or negative values throw instead of silently bypassing budget or latency limits. Comparisons fail closed.
+
 ## Decision
 
 - **Pure module.** `apps/api/src/providers/routing.ts` has no I/O. It takes a registry array and a task and returns a `RoutingDecision`. Persistence and logging belong to the caller.

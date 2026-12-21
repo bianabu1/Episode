@@ -64,6 +64,20 @@ describe('routeGeneration', () => {
     expect(rejectReason(decision, 'only/m')).toBe('provider_excluded');
   });
 
+  it('rejects non-finite or negative task inputs instead of bypassing limits', () => {
+    const registry = createModelRegistry([model({ providerId: 'p', modelId: 'm' })]);
+    expect(() => routeGeneration(registry, { ...task, estimatedUnits: Number.NaN })).toThrow('estimatedUnits');
+    expect(() => routeGeneration(registry, { ...task, estimatedUnits: -1 })).toThrow('estimatedUnits');
+    expect(() => routeGeneration(registry, { ...task, maxCostUsdCents: Number.NaN })).toThrow('maxCostUsdCents');
+    expect(() => routeGeneration(registry, { ...task, maxLatencyMs: -5 })).toThrow('maxLatencyMs');
+  });
+
+  it('fails closed on a raw registry entry with NaN availability', () => {
+    expect(() => routeGeneration([model({ providerId: 'p', modelId: 'm', availability: Number.NaN })], task)).toThrow(
+      'invalid availability',
+    );
+  });
+
   it('is deterministic when scores tie', () => {
     const registry = createModelRegistry([
       model({ providerId: 'z', modelId: 'm' }),

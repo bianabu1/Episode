@@ -57,6 +57,10 @@ export function modelKey(entry: Pick<ModelEntry, 'providerId' | 'modelId'>): str
   return `${entry.providerId}/${entry.modelId}`;
 }
 
+function assertFiniteNonNegative(value: number, label: string): void {
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${label} must be a finite number >= 0`);
+}
+
 export function createModelRegistry(entries: ModelEntry[]): ModelEntry[] {
   const seen = new Set<string>();
   for (const entry of entries) {
@@ -66,24 +70,29 @@ export function createModelRegistry(entries: ModelEntry[]): ModelEntry[] {
     if (!Number.isInteger(entry.pricePerUnitUsdCents) || entry.pricePerUnitUsdCents < 0) {
       throw new Error(`invalid price for ${key}`);
     }
-    if (entry.qualityScore < 0 || entry.qualityScore > 100) throw new Error(`invalid quality for ${key}`);
-    if (entry.availability < 0 || entry.availability > 1) throw new Error(`invalid availability for ${key}`);
-    if (entry.latencyP50Ms < 0) throw new Error(`invalid latency for ${key}`);
+    if (!Number.isFinite(entry.qualityScore) || entry.qualityScore < 0 || entry.qualityScore > 100) {
+      throw new Error(`invalid quality for ${key}`);
+    }
+    if (!Number.isFinite(entry.availability) || entry.availability < 0 || entry.availability > 1) {
+      throw new Error(`invalid availability for ${key}`);
+    }
+    assertFiniteNonNegative(entry.latencyP50Ms, `latency for ${key}`);
   }
   return [...entries];
 }
 
+// Limit checks are written so that NaN fails closed: a value must be provably within the limit.
 function checkEligibility(entry: ModelEntry, task: RoutingTask, units: number): RejectReason | null {
   if (entry.status !== 'active') return 'status_not_active';
   if ((task.excludedProviderIds ?? []).includes(entry.providerId)) return 'provider_excluded';
   const claim = entry.capabilities.find((c) => c.name === task.capability);
   if (!claim) return 'missing_capability';
   if (!VERIFIED_PROVENANCE.has(claim.provenance)) return 'capability_not_verified';
-  if (task.maxCostUsdCents !== undefined && entry.pricePerUnitUsdCents * units > task.maxCostUsdCents) {
+  if (task.maxCostUsdCents !== undefined && !(entry.pricePerUnitUsdCents * units <= task.maxCostUsdCents)) {
     return 'over_budget';
   }
-  if (task.maxLatencyMs !== undefined && entry.latencyP50Ms > task.maxLatencyMs) return 'over_latency';
-  if (entry.availability < AVAILABILITY_FLOOR) return 'availability_too_low';
+  if (task.maxLatencyMs !== undefined && !(entry.latencyP50Ms <= task.maxLatencyMs)) return 'over_latency';
+  if (!(entry.availability >= AVAILABILITY_FLOOR)) return 'availability_too_low';
   return null;
 }
 
@@ -93,7 +102,12 @@ function normalize(value: number, best: number, worst: number): number {
   return Math.abs(value - worst) / Math.abs(best - worst);
 }
 
-export function routeGeneration(registry: ModelEntry[], task: RoutingTask): RoutingDecision {
+export function routeGeneration(registryInput: ModelEntry[], task: RoutingTask): RoutingDecision {
+  assertFiniteNonNegative(task.estimatedUnits, 'estimatedUnits');
+  if (task.maxCostUsdCents !== undefined) assertFiniteNonNegative(task.maxCostUsdCents, 'maxCostUsdCents');
+  if (task.maxLatencyMs !== undefined) assertFiniteNonNegative(task.maxLatencyMs, 'maxLatencyMs');
+
+  const registry = createModelRegistry(registryInput);
   const units = task.estimatedUnits;
   const candidates: CandidateOutcome[] = [];
   const eligible: ModelEntry[] = [];
