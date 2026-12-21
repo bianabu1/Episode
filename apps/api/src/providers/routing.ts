@@ -57,7 +57,7 @@ export function modelKey(entry: Pick<ModelEntry, 'providerId' | 'modelId'>): str
   return `${entry.providerId}/${entry.modelId}`;
 }
 
-function compareCodePoints(a: string, b: string): number {
+function compareCodeUnits(a: string, b: string): number {
   if (a === b) return 0;
   return a < b ? -1 : 1;
 }
@@ -152,7 +152,7 @@ export function routeGeneration(registryInput: ModelEntry[], task: RoutingTask):
   });
 
   // Deterministic order: highest score, then provider and model IDs (code-point order, locale-independent).
-  scored.sort((a, b) => b.score - a.score || compareCodePoints(modelKey(a.entry), modelKey(b.entry)));
+  scored.sort((a, b) => b.score - a.score || compareCodeUnits(modelKey(a.entry), modelKey(b.entry)));
 
   for (const { entry, score, costUsdCents } of scored) {
     candidates.push({ modelKey: modelKey(entry), eligible: true, score, costUsdCents });
