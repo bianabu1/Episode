@@ -84,7 +84,7 @@ export async function checkOutput(
   if (bytes.length > 0 && detectFormat(bytes) !== policy.format) reasons.push('format_mismatch');
 
   if (policy.requestedDurationSeconds !== undefined) {
-    if (output.durationSeconds === undefined) {
+    if (output.durationSeconds === undefined || !Number.isFinite(output.durationSeconds)) {
       reasons.push('duration_unknown');
     } else if (
       Math.abs(output.durationSeconds - policy.requestedDurationSeconds) >

@@ -68,6 +68,15 @@ describe('checkOutput', () => {
     expect(unknown).toEqual({ status: 'quarantined', reasons: ['duration_unknown'] });
   });
 
+  it('treats a non-finite duration as unknown rather than passing it', async () => {
+    const nan = await checkOutput(
+      { bytes: MP4, durationSeconds: Number.NaN },
+      policy({ format: 'mp4', requestedDurationSeconds: 5 }),
+      safe,
+    );
+    expect(nan).toEqual({ status: 'quarantined', reasons: ['duration_unknown'] });
+  });
+
   it('fails closed when a required safety check is missing or throws', async () => {
     const missing = await checkOutput({ bytes: PNG }, policy({ requireContentSafety: true }));
     const throwing: ContentSafetyPort = {
