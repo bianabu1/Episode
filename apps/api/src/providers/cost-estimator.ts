@@ -92,15 +92,20 @@ export function createEstimateAccuracyLog(): EstimateAccuracyLog {
       assertNonNegative('estimatedMicros', estimatedMicros);
       assertNonNegative('actualMicros', actualMicros);
       const id = accuracyKeyId(key);
-      const entry = entries.get(id) ?? { samples: 0, signedSum: 0, absPctSum: 0, pctSamples: 0 };
+      const current = entries.get(id) ?? { samples: 0, signedSum: 0, absPctSum: 0, pctSamples: 0 };
       const signed = actualMicros - estimatedMicros;
-      entry.samples += 1;
-      entry.signedSum = toSafeMicros(entry.signedSum + signed);
+      // Compute every next value before writing, so a failed check leaves the entry unchanged.
+      const next: MutableAccuracy = {
+        samples: current.samples + 1,
+        signedSum: toSafeMicros(current.signedSum + signed),
+        absPctSum: current.absPctSum,
+        pctSamples: current.pctSamples,
+      };
       if (estimatedMicros > 0) {
-        entry.absPctSum += Math.abs(signed) / estimatedMicros;
-        entry.pctSamples += 1;
+        next.absPctSum += Math.abs(signed) / estimatedMicros;
+        next.pctSamples += 1;
       }
-      entries.set(id, entry);
+      entries.set(id, next);
     },
     summarize(key) {
       const entry = entries.get(accuracyKeyId(key));

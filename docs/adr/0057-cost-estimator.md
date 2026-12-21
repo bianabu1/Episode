@@ -16,6 +16,11 @@ Spec §23.4 requires a pre-run cost estimate with a low, expected, and high rang
 6. **Accuracy log is per key.** Keys are `[provider, model, contentType]`. `summarize` returns the sample count, mean signed error (bias), and mean absolute percentage error. MAPE is `null` when every estimate was zero, so a divide-by-zero never reports a fake accuracy.
 7. **Validation fails loudly.** Non-finite or negative values, rates outside 0–1, retries or failures above attempts, and unsafe integers throw `RangeError`.
 
+## Review fixes
+
+- A rejected accuracy sample (for example a fractional actual) no longer changes `samples` or the running sums. `record` computes the next state and writes it only after every check passes. A regression test covers this.
+- The per-key accuracy `entries` map is unbounded. Nothing calls it yet. A key allowlist or a cap is required before it is wired to a request path. Tracked as a LOW follow-up.
+
 ## Not built yet
 
 - Reservation percentile, failure-cost matrix, expensive-task thresholds, and re-forecast tolerance (spec §23.5 owner decisions).

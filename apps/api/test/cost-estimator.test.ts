@@ -112,4 +112,14 @@ describe('createEstimateAccuracyLog', () => {
     log.record(key, 0, 500);
     expect(log.summarize(key).meanAbsPctError).toBeNull();
   });
+
+  it('does not count a rejected sample on an existing key', () => {
+    const log = createEstimateAccuracyLog();
+    log.record(key, 1000, 1200);
+    expect(() => log.record(key, 1000, 1000.5)).toThrow(RangeError);
+    const summary = log.summarize(key);
+    expect(summary.samples).toBe(1);
+    expect(summary.meanSignedErrorMicros).toBe(200);
+    expect(summary.meanAbsPctError).toBeCloseTo(0.2);
+  });
 });
