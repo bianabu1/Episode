@@ -135,10 +135,18 @@ describe('cost event fields (EP-0409)', () => {
     expect(() => port.record(withoutHold as UsageRequest)).toThrow(RangeError);
   });
 
-  it('rejects a malformed exchange-rate date', () => {
+  it.each(['2025/01/01', '2025-02-31', '2025-13-01'])('rejects a malformed or impossible exchange-rate date %s', (date) => {
     const port = createInMemoryUsageRecords();
 
-    expect(() => port.record(request({ exchangeRateDate: '2025/01/01' }))).toThrow(RangeError);
+    expect(() => port.record(request({ exchangeRateDate: date }))).toThrow(RangeError);
+  });
+
+  it('rejects a summary whose total is not a safe integer', () => {
+    const port = createInMemoryUsageRecords();
+    port.record(request({ estimatedMicros: Number.MAX_SAFE_INTEGER }));
+    port.record(request({ attempt: 2, estimatedMicros: 10 }));
+
+    expect(() => summarizeUsage(port.listForJob('job-1'))).toThrow(RangeError);
   });
 
   it('defaults attribution to estimated and switches to provider_reported on actual settle', async () => {

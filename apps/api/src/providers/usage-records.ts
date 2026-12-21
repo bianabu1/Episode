@@ -72,6 +72,20 @@ const isNonNegativeSafeInteger = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Rejects impossible calendar dates such as 2025-02-31 that the regex alone would accept.
+const isRealCalendarDate = (value: string): boolean => {
+  if (!ISO_DATE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+const safeSum = (...values: number[]): number => {
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (!Number.isSafeInteger(total)) throw new RangeError('usage totals exceed the safe integer range');
+  return total;
+};
+
 function validateRequest(request: UsageRequest): void {
   for (const field of [
     'orgId',
@@ -86,8 +100,8 @@ function validateRequest(request: UsageRequest): void {
     if (!isNonEmptyString(request[field])) throw new RangeError(`usage ${field} is required`);
   }
   const { exchangeRateDate } = request;
-  if (exchangeRateDate !== undefined && exchangeRateDate !== null && !ISO_DATE.test(exchangeRateDate)) {
-    throw new RangeError('exchange rate date must be YYYY-MM-DD');
+  if (exchangeRateDate !== undefined && exchangeRateDate !== null && !isRealCalendarDate(exchangeRateDate)) {
+    throw new RangeError('exchange rate date must be a real calendar date in YYYY-MM-DD form');
   }
   if (!Number.isSafeInteger(request.attempt) || request.attempt < 1) {
     throw new RangeError('usage attempt must be a positive integer');
@@ -110,6 +124,9 @@ function validateSettlement(settlement: UsageSettlement): void {
   }
   if (!isNonNegativeSafeInteger(creditsCharged)) {
     throw new RangeError('credits charged must be a non-negative integer');
+  }
+  if (actualMicros !== undefined && !Number.isSafeInteger(actualMicros + adjustmentMicros)) {
+    throw new RangeError('net actual cost is outside the safe integer range');
   }
   if (actualMicros !== undefined && actualMicros + adjustmentMicros < 0) {
     throw new RangeError('adjustments cannot make the net actual cost negative');
@@ -203,15 +220,12 @@ export function summarizeUsage(records: readonly UsageRecord[]): UsageSummary {
   };
   for (const record of records) {
     if (record.outcome === 'pending') summary.unsettledCount += 1;
-    summary.estimatedMicros += record.estimatedMicros;
-    summary.creditsCharged += record.creditsCharged;
-    if (record.actualMicros !== null) {
-      const net = record.actualMicros + record.adjustmentMicros;
-      summary.actualMicros += net;
-    }
+    summary.estimatedMicros = safeSum(summary.estimatedMicros, record.estimatedMicros);
+    summary.creditsCharged = safeSum(summary.creditsCharged, record.creditsCharged);
+    const net = record.actualMicros !== null ? safeSum(record.actualMicros, record.adjustmentMicros) : null;
+    if (net !== null) summary.actualMicros = safeSum(summary.actualMicros, net);
     if (record.attempt > 1) {
-      const bestKnown = record.actualMicros !== null ? record.actualMicros + record.adjustmentMicros : record.estimatedMicros;
-      summary.retryMicros += bestKnown;
+      summary.retryMicros = safeSum(summary.retryMicros, net ?? record.estimatedMicros);
     }
   }
   return summary;
