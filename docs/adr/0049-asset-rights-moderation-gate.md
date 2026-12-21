@@ -21,10 +21,10 @@ Investigation found:
 This slice adds a moderation port and a fail-closed gate. Everything else in EP-0322 is deferred.
 
 - **Moderator port.** `AssetModerator.review(bytes, contentType)` returns `approved` or `rejected`. It lives beside `AssetScanner` in `apps/api/src/assets/asset-storage.ts`.
-- **Gate order on ingest.** The sniffed type is checked first. The scanner runs next (no scanner means `pending`). The moderator runs when configured. Only an explicit `approved` verdict passes (fail closed: any other value returns 422 `moderation_rejected`). Rejections happen before any bytes are stored. Otherwise the version is stored as `clean`.
+- **Gate order on ingest.** The sniffed type is checked first. The scanner runs next when configured (no scanner means `pending`). The moderator runs next when configured, whether or not a scanner is set. Only an explicit `approved` verdict passes (fail closed: any other value returns 422 `moderation_rejected`). Rejections happen before any bytes are stored. Otherwise the version is stored as `clean`.
 - **Usability.** Only `clean` versions can be downloaded or used as scene references (ADR 0048), so a moderated version is usable only after both gates pass.
 - **No default provider.** No moderator is wired by default. The server option `assetModerator` is optional, as the scanner is.
-- **Production requires a moderator.** `buildServer` throws at startup when `NODE_ENV` is anything other than `development` or `test` and no moderator is configured (owner choice, security review of `1562c35`; widened in the follow-up fix so unknown environments fail closed). Local and test runs keep the scan-only default.
+- **Production requires a scanner and a moderator.** `buildServer` throws at startup when `NODE_ENV` is anything other than `development` or `test` and either an asset scanner or an asset moderator is missing (owner choice, security review of `1562c35`; widened so unknown environments fail closed, then extended to the scanner in the review of `23df0fd`). Local and test runs keep the scan-only or no-scanner default.
 - **Scanner verdict is fail-closed.** Only an explicit `clean` scan verdict passes; any other value returns 422 `malware_detected` before storage.
 - **Deferred.**
   - Signed URLs: no public URL exists to sign. Revisit if storage moves to a bucket with public links.

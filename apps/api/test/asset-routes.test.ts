@@ -187,15 +187,39 @@ describe('asset routes', () => {
     expect(put).toHaveLength(0);
   });
 
-  it('refuses to start outside development and test without a moderator', () => {
+  it('refuses to start outside development and test without a scanner and moderator', () => {
+    const config = loadConfig({ NODE_ENV: 'production' });
+    expect(() => buildServer({ config, db, assetStorage: storage, assetScanner: scanner('clean') })).toThrow(
+      'An asset scanner and moderator must be configured outside development and test.'
+    );
     expect(() =>
-      buildServer({
-        config: loadConfig({ NODE_ENV: 'production' }),
-        db,
-        assetStorage: storage,
-        assetScanner: scanner('clean'),
-      })
-    ).toThrow('An asset moderator must be configured outside development and test.');
+      buildServer({ config, db, assetStorage: storage, assetModerator: { review: async () => 'approved' } })
+    ).toThrow('An asset scanner and moderator must be configured outside development and test.');
+  });
+
+  it('runs the moderator even when no scanner is configured', async () => {
+    const put: string[] = [];
+    const inner = storage;
+    storage = {
+      put: async (key, bytes, type) => {
+        put.push(key);
+        return inner.put(key, bytes, type);
+      },
+      get: (key) => inner.get(key),
+    };
+    let reviewed = 0;
+    await app.close();
+    build(undefined, {
+      review: async () => {
+        reviewed += 1;
+        return 'rejected';
+      },
+    });
+    const res = await upload(creatorCookie, PNG);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('moderation_rejected');
+    expect(reviewed).toBe(1);
+    expect(put).toHaveLength(0);
   });
 
   it('refuses an unexpected scan verdict and stores nothing', async () => {

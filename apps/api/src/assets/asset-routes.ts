@@ -86,12 +86,11 @@ function validationMessage(error: z.ZodError): string {
   return zodMessage(error, 'Asset details are invalid.');
 }
 
-// Sniff first so unsupported files never reach the scanner or storage. The scanner runs before
-// any bytes are stored, so an infected file leaves nothing behind.
-// A version is 'clean' (downloadable and usable as a scene reference) only when the malware scan
-// passes and, if a moderator is configured, the moderator approves it. Without a moderator the
-// version is clean on the scan alone; production configuration must supply one (see ADR 0049).
-// Rejections never reach storage.
+// Sniff first so unsupported files never reach the scanner, moderator or storage. The scanner and moderator
+// run before any bytes are stored, so a rejected file leaves nothing behind.
+// A version is 'clean' (downloadable and usable as a scene reference) only when the malware scan passes and
+// the moderator approves it. Without a scanner the version stays 'pending'. Outside development and test,
+// buildServer requires both a scanner and a moderator (see ADR 0049).
 async function ingestContent(
   content: string,
   deps: Pick<AssetRouteDeps, 'scanner' | 'moderator'>
@@ -103,16 +102,16 @@ async function ingestContent(
   const type = sniffAssetType(bytes);
   if (!type)
     return { status: 422, code: 'unsupported_file_type', message: 'This file type is not supported.' };
-  if (!deps.scanner) return { bytes, type, scanStatus: 'pending' };
-  // Fail closed: only an explicit 'clean' scan verdict passes.
-  if ((await deps.scanner.scan(bytes)) !== 'clean') {
+  // Fail closed: only an explicit 'clean' scan verdict passes. Scanner is optional only in development and test.
+  if (deps.scanner && (await deps.scanner.scan(bytes)) !== 'clean') {
     return { status: 422, code: 'malware_detected', message: 'This file was rejected by the malware scan.' };
   }
+  // Moderation runs whenever a moderator is configured, with or without a scanner.
   // Fail closed: only an explicit 'approved' verdict passes, so an unexpected value is refused.
   if (deps.moderator && (await deps.moderator.review(bytes, type.contentType)) !== 'approved') {
     return { status: 422, code: 'moderation_rejected', message: 'This file was rejected by content moderation.' };
   }
-  return { bytes, type, scanStatus: 'clean' };
+  return { bytes, type, scanStatus: deps.scanner ? 'clean' : 'pending' };
 }
 
 const isFailure = (result: Ingested | IngestFailure): result is IngestFailure => 'status' in result;

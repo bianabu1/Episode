@@ -46,9 +46,9 @@ export function buildServer({
   assetScanner,
   assetModerator,
 }: BuildServerOptions): FastifyInstance {
-  // Uploads are only 'clean' after moderation when a moderator exists, so any non-local environment must have one.
-  if (config.NODE_ENV !== 'development' && config.NODE_ENV !== 'test' && !assetModerator) {
-    throw new Error('An asset moderator must be configured outside development and test.');
+  // Outside development and test, uploads must be both scanned and moderated before they can be clean.
+  if (config.NODE_ENV !== 'development' && config.NODE_ENV !== 'test' && (!assetScanner || !assetModerator)) {
+    throw new Error('An asset scanner and moderator must be configured outside development and test.');
   }
   const app = Fastify({
     logger:
