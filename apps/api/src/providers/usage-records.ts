@@ -1,10 +1,12 @@
-// Usage and cost records (EP-0405). Every billable provider call writes a record before it runs
-// and settles it afterwards. Money is integer micro-USD. Estimates and provider-reported actuals
-// are stored in separate fields so a reader can always tell them apart. Only the in-memory port
-// lives here; the durable table and RLS policies arrive with the persistence work.
+// Usage and cost records (EP-0405, extended by EP-0409). Every billable provider call writes a
+// record before it runs and settles it afterwards. Money is integer micro-USD. Estimates and
+// provider-reported actuals are stored in separate fields so a reader can always tell them apart.
+// Each record links to the credit hold that covers it. Only the in-memory port lives here; the
+// durable table and RLS policies arrive with the persistence work.
 
 export type UsageOutcome = 'pending' | 'succeeded' | 'failed' | 'unknown';
 export type AmountKind = 'estimate' | 'actual';
+export type AttributionMethod = 'estimated' | 'provider_reported';
 
 export interface UsageRequest {
   orgId: string;
@@ -17,6 +19,9 @@ export interface UsageRequest {
   unit: string;
   priceVersion: string;
   estimatedMicros: number;
+  creditHoldId: string;
+  // Null for USD records. Set only when a non-USD amount is converted, as YYYY-MM-DD.
+  exchangeRateDate?: string | null;
 }
 
 export interface UsageSettlement {
@@ -29,8 +34,10 @@ export interface UsageSettlement {
 export interface UsageRecord extends UsageRequest {
   id: string;
   currency: 'USD';
+  exchangeRateDate: string | null;
   outcome: UsageOutcome;
   amountKind: AmountKind;
+  attributionMethod: AttributionMethod;
   actualMicros: number | null;
   adjustmentMicros: number;
   creditsCharged: number;
@@ -63,10 +70,24 @@ export interface UsageSummary {
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const isNonNegativeSafeInteger = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function validateRequest(request: UsageRequest): void {
-  for (const field of ['orgId', 'taskId', 'jobId', 'provider', 'model', 'unit', 'priceVersion'] as const) {
+  for (const field of [
+    'orgId',
+    'taskId',
+    'jobId',
+    'provider',
+    'model',
+    'unit',
+    'priceVersion',
+    'creditHoldId',
+  ] as const) {
     if (!isNonEmptyString(request[field])) throw new RangeError(`usage ${field} is required`);
+  }
+  const { exchangeRateDate } = request;
+  if (exchangeRateDate !== undefined && exchangeRateDate !== null && !ISO_DATE.test(exchangeRateDate)) {
+    throw new RangeError('exchange rate date must be YYYY-MM-DD');
   }
   if (!Number.isSafeInteger(request.attempt) || request.attempt < 1) {
     throw new RangeError('usage attempt must be a positive integer');
@@ -108,8 +129,10 @@ export function createInMemoryUsageRecords(): UsagePort {
         ...request,
         id,
         currency: 'USD',
+        exchangeRateDate: request.exchangeRateDate ?? null,
         outcome: 'pending',
         amountKind: 'estimate',
+        attributionMethod: 'estimated',
         actualMicros: null,
         adjustmentMicros: 0,
         creditsCharged: 0,
@@ -124,6 +147,7 @@ export function createInMemoryUsageRecords(): UsagePort {
       const hasActual = settlement.actualMicros !== undefined;
       record.outcome = settlement.outcome;
       record.amountKind = hasActual ? 'actual' : 'estimate';
+      record.attributionMethod = hasActual ? 'provider_reported' : 'estimated';
       record.actualMicros = settlement.actualMicros ?? null;
       record.adjustmentMicros = settlement.adjustmentMicros ?? 0;
       record.creditsCharged = settlement.creditsCharged ?? 0;

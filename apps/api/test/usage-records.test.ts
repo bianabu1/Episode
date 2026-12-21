@@ -18,6 +18,7 @@ const request = (overrides: Partial<UsageRequest> = {}): UsageRequest => ({
   unit: 'token',
   priceVersion: '2025-01',
   estimatedMicros: 5000,
+  creditHoldId: 'hold-1',
   ...overrides,
 });
 
@@ -123,5 +124,32 @@ describe('summarizeUsage', () => {
       retryMicros: 500 + 1000,
       creditsCharged: 2,
     });
+  });
+});
+
+describe('cost event fields (EP-0409)', () => {
+  it('rejects a request without a credit hold link', async () => {
+    const port = createInMemoryUsageRecords();
+    const { creditHoldId: _omit, ...withoutHold } = request();
+
+    expect(() => port.record(withoutHold as UsageRequest)).toThrow(RangeError);
+  });
+
+  it('rejects a malformed exchange-rate date', () => {
+    const port = createInMemoryUsageRecords();
+
+    expect(() => port.record(request({ exchangeRateDate: '2025/01/01' }))).toThrow(RangeError);
+  });
+
+  it('defaults attribution to estimated and switches to provider_reported on actual settle', async () => {
+    const port = createInMemoryUsageRecords();
+    const id = port.record(request({ exchangeRateDate: '2025-01-01' }));
+    expect(port.listForJob('job-1')[0]).toMatchObject({
+      attributionMethod: 'estimated',
+      exchangeRateDate: '2025-01-01',
+    });
+
+    await port.settle(id, { outcome: 'succeeded', actualMicros: 4200 });
+    expect(port.listForJob('job-1')[0]).toMatchObject({ attributionMethod: 'provider_reported' });
   });
 });
