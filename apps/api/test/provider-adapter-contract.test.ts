@@ -34,7 +34,7 @@ export function runProviderAdapterContract(name: string, create: () => ProviderA
       expect(await adapter.cancel(jobId)).toBe('cancelled');
       expect((await adapter.status(jobId)).state).toBe('cancelled');
 
-      const done = await adapter.submit(request);
+      const done = await adapter.submit({ ...request, idempotencyKey: 'idem-2' });
       await adapter.status(done.jobId);
       await adapter.status(done.jobId);
       expect(await adapter.cancel(done.jobId)).toBe('already_finished');
@@ -55,6 +55,13 @@ export function runProviderAdapterContract(name: string, create: () => ProviderA
       const limited = adapter.mapError({ status: 429 });
       expect(limited.retry).toBe('retry_after');
       expect(limited.retryAfterMs).toBeGreaterThan(0);
+    });
+
+    it('returns the same jobId for a repeated idempotencyKey', async () => {
+      const adapter = create();
+      const first = await adapter.submit(request);
+      const retry = await adapter.submit(request);
+      expect(retry.jobId).toBe(first.jobId);
     });
 
     it('never marks an unknown error as plainly retryable', () => {

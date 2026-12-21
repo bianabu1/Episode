@@ -78,6 +78,16 @@ describe('routeGeneration', () => {
     );
   });
 
+  it('rejects an overflowed cost instead of letting it corrupt scores', () => {
+    const registry = createModelRegistry([
+      model({ providerId: 'a', modelId: 'cheap', pricePerUnitUsdCents: 10 }),
+      model({ providerId: 'b', modelId: 'huge', pricePerUnitUsdCents: 10 }),
+    ]);
+    const decision = routeGeneration(registry, { ...task, estimatedUnits: 1e308 });
+    expect(decision.candidates.every((c) => !c.eligible)).toBe(true);
+    expect(decision.chosen).toBeNull();
+  });
+
   it('is deterministic when scores tie', () => {
     const registry = createModelRegistry([
       model({ providerId: 'z', modelId: 'm' }),

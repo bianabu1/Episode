@@ -82,6 +82,7 @@ export interface ProviderAdapter {
   readonly identity: ProviderIdentity;
   capabilities(): CapabilityClaim[];
   validate(request: GenerationRequest): AdapterError | null;
+  // Same idempotencyKey must return the same jobId, so a retry never creates a second job or charge.
   submit(request: GenerationRequest): Promise<{ jobId: string }>;
   status(jobId: string): Promise<JobStatus>;
   result(jobId: string): Promise<Buffer>;

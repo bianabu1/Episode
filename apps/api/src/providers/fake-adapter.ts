@@ -30,6 +30,7 @@ export function createFakeProviderAdapter(options: FakeAdapterOptions = {}): Pro
   const pollsUntilDone = options.pollsUntilDone ?? 2;
   const costPerJob = options.costPerJobUsdCents ?? 10;
   const jobs = new Map<string, FakeJob>();
+  const jobIdByKey = new Map<string, string>();
   let sequence = 0;
 
   const requireJob = (jobId: string): FakeJob => {
@@ -55,9 +56,12 @@ export function createFakeProviderAdapter(options: FakeAdapterOptions = {}): Pro
     },
 
     async submit(request: GenerationRequest) {
+      const existing = jobIdByKey.get(request.idempotencyKey);
+      if (existing) return { jobId: existing };
       sequence += 1;
       const jobId = `fake-job-${sequence}`;
       jobs.set(jobId, { polls: 0, cancelled: false, request });
+      jobIdByKey.set(request.idempotencyKey, jobId);
       return { jobId };
     },
 

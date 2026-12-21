@@ -12,6 +12,10 @@ EP-0402 (build guide around line 288) asks for a registry of providers and model
 
 Registry entries and task limits must be finite and in range. NaN or negative values throw instead of silently bypassing budget or latency limits. Comparisons fail closed.
 
+A cost of `price * units` that overflows to `Infinity` is rejected as `over_budget` before scoring, so it cannot turn scores into NaN. Ties compare by Unicode code point (`compareCodePoints`), not `localeCompare`, so ordering does not depend on the host locale.
+
+The adapter contract requires `submit` to return the same `jobId` for a repeated `idempotencyKey`. A retry therefore never creates a second job or charge. The fake adapter and the shared contract suite both enforce this.
+
 ## Decision
 
 - **Pure module.** `apps/api/src/providers/routing.ts` has no I/O. It takes a registry array and a task and returns a `RoutingDecision`. Persistence and logging belong to the caller.

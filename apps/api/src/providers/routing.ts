@@ -57,6 +57,11 @@ export function modelKey(entry: Pick<ModelEntry, 'providerId' | 'modelId'>): str
   return `${entry.providerId}/${entry.modelId}`;
 }
 
+function compareCodePoints(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 function assertFiniteNonNegative(value: number, label: string): void {
   if (!Number.isFinite(value) || value < 0) throw new Error(`${label} must be a finite number >= 0`);
 }
@@ -91,6 +96,8 @@ function checkEligibility(entry: ModelEntry, task: RoutingTask, units: number): 
   if (task.maxCostUsdCents !== undefined && !(entry.pricePerUnitUsdCents * units <= task.maxCostUsdCents)) {
     return 'over_budget';
   }
+  // An overflowed cost cannot be ranked meaningfully, so it is rejected rather than scored.
+  if (!Number.isFinite(entry.pricePerUnitUsdCents * units)) return 'over_budget';
   if (task.maxLatencyMs !== undefined && !(entry.latencyP50Ms <= task.maxLatencyMs)) return 'over_latency';
   if (!(entry.availability >= AVAILABILITY_FLOOR)) return 'availability_too_low';
   return null;
@@ -144,8 +151,8 @@ export function routeGeneration(registryInput: ModelEntry[], task: RoutingTask):
     return { entry, score, costUsdCents };
   });
 
-  // Deterministic order: highest score, then provider and model IDs.
-  scored.sort((a, b) => b.score - a.score || modelKey(a.entry).localeCompare(modelKey(b.entry)));
+  // Deterministic order: highest score, then provider and model IDs (code-point order, locale-independent).
+  scored.sort((a, b) => b.score - a.score || compareCodePoints(modelKey(a.entry), modelKey(b.entry)));
 
   for (const { entry, score, costUsdCents } of scored) {
     candidates.push({ modelKey: modelKey(entry), eligible: true, score, costUsdCents });
