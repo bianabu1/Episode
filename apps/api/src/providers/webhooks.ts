@@ -21,8 +21,11 @@ export function verifyWebhookSignature(input: {
   toleranceMs?: number;
 }): { ok: true } | { ok: false; reason: SignatureRejection } {
   const tolerance = input.toleranceMs ?? SIGNATURE_TOLERANCE_MS;
-  if (Math.abs(input.nowMs - input.timestampMs) > tolerance) {
+  if (!Number.isFinite(input.timestampMs) || Math.abs(input.nowMs - input.timestampMs) > tolerance) {
     return { ok: false, reason: 'stale_timestamp' };
+  }
+  if (!/^[0-9a-f]{64}$/i.test(input.signature)) {
+    return { ok: false, reason: 'bad_signature' };
   }
   const expected = Buffer.from(signWebhook(input.secret, input.timestampMs, input.body), 'hex');
   const given = Buffer.from(input.signature, 'hex');

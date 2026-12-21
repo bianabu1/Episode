@@ -44,6 +44,20 @@ describe('webhook signature verification', () => {
     ).toEqual({ ok: false, reason: 'stale_timestamp' });
     expect(verifyWebhookSignature({ ...base, ...good })).toEqual({ ok: true });
   });
+
+  it('fails closed on a NaN timestamp and on a signature with trailing junk', () => {
+    const body = '{"id":"e1","jobId":"j1","to":"dispatched"}';
+    const base = { secret: SECRET, nowMs: NOW, body };
+    const good = signed(body);
+
+    expect(verifyWebhookSignature({ ...base, signature: good.signature, timestampMs: NaN })).toEqual({
+      ok: false,
+      reason: 'stale_timestamp',
+    });
+    expect(
+      verifyWebhookSignature({ ...base, timestampMs: NOW, signature: good.signature + 'zz' }),
+    ).toEqual({ ok: false, reason: 'bad_signature' });
+  });
 });
 
 describe('webhook receiver', () => {
@@ -91,5 +105,26 @@ describe('work queue', () => {
     expect(queue.deadLetters()[0]?.reason).toBe('handler_error:TypeError');
     expect(queue.deadLetters()[0]?.message.receiveCount).toBe(3);
     expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps draining when the dead-letter alert sink throws', async () => {
+    const queue = createInMemoryQueue<string>({
+      maxReceives: 1,
+      onDeadLetter: () => {
+        throw new Error('alert sink down');
+      },
+    });
+    queue.enqueue('a', 'x');
+    queue.enqueue('b', 'y');
+    const seen: string[] = [];
+
+    await expect(
+      drainQueue(queue, async (message) => {
+        seen.push(message.id);
+        throw new Error('boom');
+      }),
+    ).resolves.not.toThrow();
+    expect(seen).toEqual(['a', 'b']);
+    expect(queue.deadLetters()).toHaveLength(2);
   });
 });

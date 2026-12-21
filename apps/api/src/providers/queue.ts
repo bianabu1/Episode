@@ -58,7 +58,11 @@ export function createInMemoryQueue<T>(options: {
       }
       const letter: DeadLetter<T> = { message, reason };
       dead.push(letter);
-      options.onDeadLetter?.(letter);
+      try {
+        options.onDeadLetter?.(letter);
+      } catch {
+        // The letter is already recorded; a failing alert sink must not stop the drain.
+      }
       return 'dead_lettered';
     },
     deadLetters() {

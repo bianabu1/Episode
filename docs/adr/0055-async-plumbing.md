@@ -11,7 +11,7 @@ Provider jobs finish asynchronously. Their completion arrives as webhooks, and w
 1. **Verify before parsing.** `verifyWebhookSignature` checks an HMAC-SHA256 over `${timestampMs}.${body}`. The timestamp tolerance (5 minutes) is checked first. The comparison uses `timingSafeEqual`. Nothing in the body is read until the signature passes.
 2. **Validate the event.** `parseJobEvent` requires `{id, jobId, to}`, and `to` must be a known job state.
 3. **Idempotent apply.** `createWebhookReceiver.receive` applies a transition only if `canTransition` allows it. An event id is recorded as seen only after a successful apply, so a rejected event can be retried later.
-4. **Bounded redelivery.** `createInMemoryQueue` moves a message to dead letters after `maxReceives` failed receives and calls `onDeadLetter` once. `drainQueue` acks on success and nacks with `handler_error:<ErrorName>`. Only the error name is recorded, so error messages do not leak into alerts.
+4. **Bounded redelivery.** `createInMemoryQueue` moves a message to dead letters after `maxReceives` failed receives and calls `onDeadLetter` once. A throwing alert sink does not stop the drain. `drainQueue` acks on success and nacks with `handler_error:<ErrorName>`. Only the error name is recorded, so error messages do not leak into alerts.
 
 ## Not built yet
 
