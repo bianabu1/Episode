@@ -6,7 +6,7 @@ import type { SqlClient } from '@episode/db';
 import { createSessionGuard } from '../session-guard.ts';
 import { createStoreErrorHandler, sendError, validationMessage as zodMessage } from '../store-http-errors.ts';
 import { sniffAssetType, type SniffedType } from './asset-sniff.ts';
-import type { AssetScanner, AssetStorage } from './asset-storage.ts';
+import type { AssetModerator, AssetScanner, AssetStorage } from './asset-storage.ts';
 import {
   ASSET_TYPE_KEY_PATTERN,
   findAssetType,
@@ -88,9 +88,11 @@ function validationMessage(error: z.ZodError): string {
 
 // Sniff first so unsupported files never reach the scanner or storage. The scanner runs before
 // any bytes are stored, so an infected file leaves nothing behind.
+// A version is only 'clean' (downloadable and usable as a scene reference) when both the malware
+// scan and the moderator pass. Rejections never reach storage.
 async function ingestContent(
   content: string,
-  scanner: AssetScanner | undefined
+  deps: Pick<AssetRouteDeps, 'scanner' | 'moderator'>
 ): Promise<Ingested | IngestFailure> {
   const bytes = Buffer.from(content, 'base64');
   if (bytes.length === 0 || bytes.length > MAX_FILE_BYTES) {
@@ -99,9 +101,12 @@ async function ingestContent(
   const type = sniffAssetType(bytes);
   if (!type)
     return { status: 422, code: 'unsupported_file_type', message: 'This file type is not supported.' };
-  if (!scanner) return { bytes, type, scanStatus: 'pending' };
-  if ((await scanner.scan(bytes)) === 'infected') {
+  if (!deps.scanner) return { bytes, type, scanStatus: 'pending' };
+  if ((await deps.scanner.scan(bytes)) === 'infected') {
     return { status: 422, code: 'malware_detected', message: 'This file was rejected by the malware scan.' };
+  }
+  if (deps.moderator && (await deps.moderator.review(bytes, type.contentType)) === 'rejected') {
+    return { status: 422, code: 'moderation_rejected', message: 'This file was rejected by content moderation.' };
   }
   return { bytes, type, scanStatus: 'clean' };
 }
@@ -114,6 +119,7 @@ const storageKeyFor = (orgId: string, assetId: string, versionId: string) =>
 export interface AssetRouteDeps {
   storage: AssetStorage;
   scanner?: AssetScanner;
+  moderator?: AssetModerator;
 }
 
 export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, deps: AssetRouteDeps): void {
@@ -161,7 +167,7 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
         return sendError(reply, request, 422, 'unknown_asset_type', 'This asset type is not supported.');
       const metadata = validateAssetMetadata(assetType, body.data.metadata);
       if (!metadata.ok) return sendError(reply, request, 422, 'invalid_metadata', metadata.message);
-      const ingested = await ingestContent(body.data.contentBase64, deps.scanner);
+      const ingested = await ingestContent(body.data.contentBase64, deps);
       if (isFailure(ingested))
         return sendError(reply, request, ingested.status, ingested.code, ingested.message);
 
@@ -211,7 +217,7 @@ export function registerAssetRoutes(app: FastifyInstance, client: SqlClient, dep
         if (!(await assetWriteAllowed(client, { tokenHash, orgId: orgId.data }))) {
           return sendError(reply, request, 403, 'forbidden', 'You are not allowed to do that.');
         }
-        const ingested = await ingestContent(body.data.contentBase64, deps.scanner);
+        const ingested = await ingestContent(body.data.contentBase64, deps);
         if (isFailure(ingested))
           return sendError(reply, request, ingested.status, ingested.code, ingested.message);
 

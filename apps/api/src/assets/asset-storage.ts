@@ -13,6 +13,15 @@ export interface AssetScanner {
   scan(bytes: Buffer): Promise<ScanVerdict>;
 }
 
+// Content moderation (EP-0322). A version only becomes usable when the moderator approves it;
+// a rejection blocks the upload before any bytes are stored. No moderation provider is verified
+// yet (see ADR 0049), so none is wired by default.
+export type ModerationVerdict = 'approved' | 'rejected';
+
+export interface AssetModerator {
+  review(bytes: Buffer, contentType: string): Promise<ModerationVerdict>;
+}
+
 export function createMemoryAssetStorage(): AssetStorage {
   const objects = new Map<string, Buffer>();
   return {

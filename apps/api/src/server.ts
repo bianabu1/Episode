@@ -7,7 +7,7 @@ import { registerCampaignRoutes } from './campaigns/campaign-routes.ts';
 import { registerAssetRoutes } from './assets/asset-routes.ts';
 import { registerCharacterRoutes } from './characters/character-routes.ts';
 import { registerSceneRoutes } from './scenes/scene-routes.ts';
-import { createMemoryAssetStorage, type AssetScanner, type AssetStorage } from './assets/asset-storage.ts';
+import { createMemoryAssetStorage, type AssetModerator, type AssetScanner, type AssetStorage } from './assets/asset-storage.ts';
 import { registerIdentityRoutes } from './identity-routes.ts';
 import { registerNotificationRoutes } from './notifications/notification-routes.ts';
 import { registerReviewRoutes } from './reviews/review-routes.ts';
@@ -30,6 +30,8 @@ export interface BuildServerOptions {
   assetStorage?: AssetStorage;
   // Without a scanner, uploads stay pending and cannot be downloaded (fail closed).
   assetScanner?: AssetScanner;
+  // Optional content moderation. No moderation provider is verified yet (ADR 0049).
+  assetModerator?: AssetModerator;
 }
 
 // Caller-supplied IDs are accepted only in a safe shape, so logs cannot be
@@ -42,6 +44,7 @@ export function buildServer({
   db,
   assetStorage = createMemoryAssetStorage(),
   assetScanner,
+  assetModerator,
 }: BuildServerOptions): FastifyInstance {
   const app = Fastify({
     logger:
@@ -113,7 +116,7 @@ export function buildServer({
     registerIdentityRoutes(app, db, config);
     registerCampaignRoutes(app, db);
     registerAccountRoutes(app, db);
-    registerAssetRoutes(app, db, { storage: assetStorage, scanner: assetScanner });
+    registerAssetRoutes(app, db, { storage: assetStorage, scanner: assetScanner, moderator: assetModerator });
     registerCharacterRoutes(app, db);
     registerSceneRoutes(app, db);
     registerReviewRoutes(app, db);

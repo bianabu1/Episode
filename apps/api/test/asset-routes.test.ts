@@ -7,6 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createMemoryAssetStorage,
+  type AssetModerator,
   type AssetScanner,
   type AssetStorage,
 } from '../src/assets/asset-storage.ts';
@@ -53,8 +54,14 @@ describe('asset routes', () => {
 
   const scanner = (verdict: 'clean' | 'infected'): AssetScanner => ({ scan: async () => verdict });
 
-  const build = (assetScanner?: AssetScanner) => {
-    app = buildServer({ config: loadConfig({ NODE_ENV: 'test' }), db, assetStorage: storage, assetScanner });
+  const build = (assetScanner?: AssetScanner, assetModerator?: AssetModerator) => {
+    app = buildServer({
+      config: loadConfig({ NODE_ENV: 'test' }),
+      db,
+      assetStorage: storage,
+      assetScanner,
+      assetModerator,
+    });
   };
 
   beforeEach(async () => {
@@ -136,6 +143,45 @@ describe('asset routes', () => {
     expect(res.statusCode).toBe(422);
     expect(res.json<{ error: { code: string } }>().error.code).toBe('malware_detected');
     expect(put).toHaveLength(0);
+  });
+
+  it('stores nothing when content moderation rejects the file', async () => {
+    const put: string[] = [];
+    const inner = storage;
+    storage = {
+      put: async (key, bytes, type) => {
+        put.push(key);
+        return inner.put(key, bytes, type);
+      },
+      get: (key) => inner.get(key),
+    };
+    const seen: string[] = [];
+    const moderator: AssetModerator = {
+      review: async (_bytes, contentType) => {
+        seen.push(contentType);
+        return 'rejected';
+      },
+    };
+    build(scanner('clean'), moderator);
+    const res = await upload(creatorCookie, PNG);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('moderation_rejected');
+    expect(seen).toEqual(['image/png']);
+    expect(put).toHaveLength(0);
+  });
+
+  it('serves a version only after both the scan and moderation approve it', async () => {
+    build(scanner('clean'), { review: async () => 'approved' });
+    const created = await upload(creatorCookie, PNG);
+    expect(created.statusCode).toBe(201);
+    const { assetId, versionId } = created.json<{ assetId: string; versionId: string }>();
+    const res = await app.inject({
+      method: 'GET',
+      url: `${base()}/${assetId}/versions/${versionId}/content`,
+      headers: { cookie: creatorCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.rawPayload.equals(PNG)).toBe(true);
   });
 
   it('keeps unscanned uploads pending and refuses to serve them', async () => {
