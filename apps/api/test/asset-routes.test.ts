@@ -170,6 +170,34 @@ describe('asset routes', () => {
     expect(put).toHaveLength(0);
   });
 
+  it('refuses a moderation verdict other than an explicit approval', async () => {
+    const put: string[] = [];
+    const inner = storage;
+    storage = {
+      put: async (key, bytes, type) => {
+        put.push(key);
+        return inner.put(key, bytes, type);
+      },
+      get: (key) => inner.get(key),
+    };
+    build(scanner('clean'), { review: async () => 'flagged' as unknown as 'approved' });
+    const res = await upload(creatorCookie, PNG);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('moderation_rejected');
+    expect(put).toHaveLength(0);
+  });
+
+  it('refuses to start in production without a moderator', () => {
+    expect(() =>
+      buildServer({
+        config: loadConfig({ NODE_ENV: 'production' }),
+        db,
+        assetStorage: storage,
+        assetScanner: scanner('clean'),
+      })
+    ).toThrow('An asset moderator must be configured in production.');
+  });
+
   it('serves a version only after both the scan and moderation approve it', async () => {
     build(scanner('clean'), { review: async () => 'approved' });
     const created = await upload(creatorCookie, PNG);

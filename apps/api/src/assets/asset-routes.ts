@@ -88,8 +88,10 @@ function validationMessage(error: z.ZodError): string {
 
 // Sniff first so unsupported files never reach the scanner or storage. The scanner runs before
 // any bytes are stored, so an infected file leaves nothing behind.
-// A version is only 'clean' (downloadable and usable as a scene reference) when both the malware
-// scan and the moderator pass. Rejections never reach storage.
+// A version is 'clean' (downloadable and usable as a scene reference) only when the malware scan
+// passes and, if a moderator is configured, the moderator approves it. Without a moderator the
+// version is clean on the scan alone; production configuration must supply one (see ADR 0049).
+// Rejections never reach storage.
 async function ingestContent(
   content: string,
   deps: Pick<AssetRouteDeps, 'scanner' | 'moderator'>
@@ -105,7 +107,8 @@ async function ingestContent(
   if ((await deps.scanner.scan(bytes)) === 'infected') {
     return { status: 422, code: 'malware_detected', message: 'This file was rejected by the malware scan.' };
   }
-  if (deps.moderator && (await deps.moderator.review(bytes, type.contentType)) === 'rejected') {
+  // Fail closed: only an explicit 'approved' verdict passes, so an unexpected value is refused.
+  if (deps.moderator && (await deps.moderator.review(bytes, type.contentType)) !== 'approved') {
     return { status: 422, code: 'moderation_rejected', message: 'This file was rejected by content moderation.' };
   }
   return { bytes, type, scanStatus: 'clean' };
