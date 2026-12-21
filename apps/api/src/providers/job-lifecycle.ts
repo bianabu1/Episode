@@ -63,12 +63,25 @@ export type RetryDecision =
 //
 // A timeout after submission is an unknown outcome. The job must be reconciled with the
 // provider before any retry, so the decision is never a plain retry for `reconcile_first`.
+// Node's setTimeout overflows above this value and fires immediately.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 export function decideRetry(
   attempt: number,
   error: AdapterError,
   policy: RetryPolicy,
   random: () => number,
 ): RetryDecision {
+  // Invalid inputs throw rather than fall through: NaN comparisons are always false, which
+  // would otherwise remove the attempts ceiling.
+  if (!Number.isInteger(attempt) || attempt < 1) throw new RangeError('attempt must be a positive integer');
+  if (!Number.isInteger(policy.maxAttempts) || policy.maxAttempts < 1) {
+    throw new RangeError('maxAttempts must be a positive integer');
+  }
+  if (!isNonNegativeFinite(policy.baseDelayMs) || !isNonNegativeFinite(policy.maxDelayMs)) {
+    throw new RangeError('retry delays must be finite and non-negative');
+  }
+
   if (error.retry === 'terminal') return { action: 'give_up', reason: 'terminal' };
   if (attempt >= policy.maxAttempts) return { action: 'give_up', reason: 'attempts_exhausted' };
   if (error.retry === 'reconcile_first') return { action: 'reconcile_then_retry' };
@@ -76,7 +89,12 @@ export function decideRetry(
   // Full jitter: a random delay in [0, min(cap, base * 2^(attempt-1))).
   const ceiling = Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** (attempt - 1));
   const jittered = Math.floor(random() * ceiling);
-  // A provider retry window is a floor, not a suggestion.
-  const providerFloor = error.retry === 'retry_after' ? (error.retryAfterMs ?? 0) : 0;
-  return { action: 'retry', delayMs: Math.max(providerFloor, jittered) };
+  // A provider retry window is a floor, not a suggestion. Untrusted values are clamped.
+  const rawFloor = error.retry === 'retry_after' ? error.retryAfterMs : undefined;
+  const providerFloor = isNonNegativeFinite(rawFloor) ? Math.min(rawFloor, MAX_TIMER_MS) : 0;
+  return { action: 'retry', delayMs: Math.min(MAX_TIMER_MS, Math.max(providerFloor, jittered)) };
+}
+
+function isNonNegativeFinite(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }

@@ -11,6 +11,7 @@ Generation jobs move through provider calls that can fail, time out, or finish a
 1. **Pure state machine.** `apps/api/src/providers/job-lifecycle.ts` holds a `TRANSITIONS` table. `transition` throws `IllegalJobTransitionError` for any move not in the table. Terminal states have no outgoing transitions.
 2. **Retry decision as a pure function.** `decideRetry(attempt, error, policy, random)` returns one of: give up (terminal error), give up (attempts exhausted), `reconcile_then_retry` (for `reconcile_first`, so the provider is asked for the existing job before resubmitting), or `retry` with full jitter. `retryAfterMs` acts as a floor on the delay. The random source is injected so tests are deterministic.
 3. **Credit hold as a port.** `apps/api/src/providers/credit-hold.ts` defines `CreditHoldPort` with `reserve`, `finalize`, and `release`. `finalize` and `release` are bounded by the reserved amount. The in-memory implementation is for tests and development only.
+4. **Fail-closed input validation.** `decideRetry` throws `RangeError` for a non-integer or NaN attempt, a `maxAttempts` that is not a positive integer, or non-finite or negative delays. NaN comparisons are always false, so accepting them would remove the attempts ceiling. Provider `retryAfterMs` values that are not finite and non-negative are ignored (treated as no floor). Finite values are capped at the timer limit `2^31 - 1` ms.
 
 ## Not built yet (deferred to the persistence layer)
 

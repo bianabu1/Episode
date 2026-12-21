@@ -81,6 +81,29 @@ describe('retry decisions', () => {
     const capped = { ...policy, maxAttempts: 20 };
     expect(decideRetry(10, retryable, capped, midJitter)).toEqual({ action: 'retry', delayMs: 500 });
   });
+
+  it('rejects policies that would disable the attempts ceiling', () => {
+    const retryable: AdapterError = { kind: 'unavailable', retry: 'retryable', message: 'down' };
+    for (const bad of [
+      { ...policy, maxAttempts: Number.NaN },
+      { ...policy, maxAttempts: Number.POSITIVE_INFINITY },
+      { ...policy, baseDelayMs: Number.NaN },
+      { ...policy, maxDelayMs: Number.POSITIVE_INFINITY },
+      { ...policy, baseDelayMs: -1 },
+    ]) {
+      expect(() => decideRetry(1, retryable, bad, midJitter)).toThrow(RangeError);
+    }
+    expect(() => decideRetry(Number.NaN, retryable, policy, midJitter)).toThrow(RangeError);
+  });
+
+  it('ignores untrusted provider retry windows and caps them at the timer limit', () => {
+    const nan: AdapterError = { kind: 'rate_limited', retry: 'retry_after', retryAfterMs: Number.NaN, message: 'slow' };
+    expect(decideRetry(1, nan, policy, midJitter)).toEqual({ action: 'retry', delayMs: 50 });
+    const huge: AdapterError = { kind: 'rate_limited', retry: 'retry_after', retryAfterMs: 1e12, message: 'slow' };
+    expect(decideRetry(1, huge, policy, midJitter)).toEqual({ action: 'retry', delayMs: 2 ** 31 - 1 });
+    const infinite: AdapterError = { kind: 'rate_limited', retry: 'retry_after', retryAfterMs: Number.POSITIVE_INFINITY, message: 'slow' };
+    expect(decideRetry(1, infinite, policy, midJitter)).toEqual({ action: 'retry', delayMs: 50 });
+  });
 });
 
 describe('credit hold on failure', () => {
