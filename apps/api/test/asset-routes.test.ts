@@ -187,7 +187,7 @@ describe('asset routes', () => {
     expect(put).toHaveLength(0);
   });
 
-  it('refuses to start in production without a moderator', () => {
+  it('refuses to start outside development and test without a moderator', () => {
     expect(() =>
       buildServer({
         config: loadConfig({ NODE_ENV: 'production' }),
@@ -195,7 +195,24 @@ describe('asset routes', () => {
         assetStorage: storage,
         assetScanner: scanner('clean'),
       })
-    ).toThrow('An asset moderator must be configured in production.');
+    ).toThrow('An asset moderator must be configured outside development and test.');
+  });
+
+  it('refuses an unexpected scan verdict and stores nothing', async () => {
+    const put: string[] = [];
+    const inner = storage;
+    storage = {
+      put: async (key, bytes, type) => {
+        put.push(key);
+        return inner.put(key, bytes, type);
+      },
+      get: (key) => inner.get(key),
+    };
+    build({ scan: async () => 'flagged' as unknown as 'clean' });
+    const res = await upload(creatorCookie, PNG);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe('malware_detected');
+    expect(put).toHaveLength(0);
   });
 
   it('serves a version only after both the scan and moderation approve it', async () => {

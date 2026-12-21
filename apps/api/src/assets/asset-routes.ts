@@ -104,7 +104,8 @@ async function ingestContent(
   if (!type)
     return { status: 422, code: 'unsupported_file_type', message: 'This file type is not supported.' };
   if (!deps.scanner) return { bytes, type, scanStatus: 'pending' };
-  if ((await deps.scanner.scan(bytes)) === 'infected') {
+  // Fail closed: only an explicit 'clean' scan verdict passes.
+  if ((await deps.scanner.scan(bytes)) !== 'clean') {
     return { status: 422, code: 'malware_detected', message: 'This file was rejected by the malware scan.' };
   }
   // Fail closed: only an explicit 'approved' verdict passes, so an unexpected value is refused.

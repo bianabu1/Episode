@@ -24,14 +24,14 @@ This slice adds a moderation port and a fail-closed gate. Everything else in EP-
 - **Gate order on ingest.** The sniffed type is checked first. The scanner runs next (no scanner means `pending`). The moderator runs when configured. Only an explicit `approved` verdict passes (fail closed: any other value returns 422 `moderation_rejected`). Rejections happen before any bytes are stored. Otherwise the version is stored as `clean`.
 - **Usability.** Only `clean` versions can be downloaded or used as scene references (ADR 0048), so a moderated version is usable only after both gates pass.
 - **No default provider.** No moderator is wired by default. The server option `assetModerator` is optional, as the scanner is.
-- **Production requires a moderator.** `buildServer` throws at startup when `NODE_ENV` is `production` and no moderator is configured (owner choice, security review of `1562c35`). Local and test runs keep the scan-only default.
+- **Production requires a moderator.** `buildServer` throws at startup when `NODE_ENV` is anything other than `development` or `test` and no moderator is configured (owner choice, security review of `1562c35`; widened in the follow-up fix so unknown environments fail closed). Local and test runs keep the scan-only default.
+- **Scanner verdict is fail-closed.** Only an explicit `clean` scan verdict passes; any other value returns 422 `malware_detected` before storage.
 - **Deferred.**
   - Signed URLs: no public URL exists to sign. Revisit if storage moves to a bucket with public links.
   - Metadata stripping: no image library is approved. Implement when a library is chosen.
   - Hard deletion and retention: policy unknown. Archive stays the only removal path.
   - Rights confirmation records: the `rights_status` column exists (migration `0010`). A dedicated confirmation record needs the owner's rights wording.
   - Quota enforcement beyond trial spend caps (ADR 0042) is deferred.
-  - The scanner verdict check (`=== 'infected'`) still passes unknown values. It is unchanged because it alters the `malware_detected` path. Tighten it in a follow-up.
 
 ## Blocker for production
 
@@ -40,5 +40,5 @@ Production refuses to start without a moderator, but no verified moderation prov
 ## Consequences
 
 - A rejected file is never stored, so no migration is needed.
-- Behavior is unchanged when `NODE_ENV` is not `production` and no moderator is configured. Existing tests keep passing.
+- Behavior is unchanged in `development` and `test` when no moderator is configured. Existing tests keep passing.
 - Tests run as superuser on PGlite, so RLS and grants are not exercised. This gap is shared by all phases.

@@ -46,9 +46,9 @@ export function buildServer({
   assetScanner,
   assetModerator,
 }: BuildServerOptions): FastifyInstance {
-  // Uploads are only 'clean' after moderation when a moderator exists, so production must not run without one.
-  if (config.NODE_ENV === 'production' && !assetModerator) {
-    throw new Error('An asset moderator must be configured in production.');
+  // Uploads are only 'clean' after moderation when a moderator exists, so any non-local environment must have one.
+  if (config.NODE_ENV !== 'development' && config.NODE_ENV !== 'test' && !assetModerator) {
+    throw new Error('An asset moderator must be configured outside development and test.');
   }
   const app = Fastify({
     logger:
