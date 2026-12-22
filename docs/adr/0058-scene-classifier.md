@@ -22,6 +22,7 @@ EP-0411 requires every scene to carry a classification (scene type, animation st
 - Scene-store wiring to save and read the classification, with zod validation and tests.
 - Linking the classification into the routing record (EP-0413).
 - Owner confirmation of the enum sets and thresholds above.
+- Override authorization (open design note from security review, below threshold, about 6/10). Any caller of `classifyScene` can drop mandatory capabilities through `override` (for example `dialogue: false`, `cameraMovement: 'static'`, or `referenceCount: 0`). There is no role check and no actor audit beyond `source: human_override`. Before EP-0413 consumes `mandatory`, overrides must be gated by role, must flag any override that removes a mandatory capability, and must record the actor.
 
 ## Consequences
 
