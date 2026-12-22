@@ -100,17 +100,24 @@ export function createModelRegistry(entries: ModelEntry[]): ModelEntry[] {
   return [...entries];
 }
 
+// Returns the reject reason if the model cannot serve every named capability, or null if it can.
+export function missingRequirement(entry: Pick<ModelEntry, 'capabilities'>, names: readonly string[]): RejectReason | null {
+  for (const name of names) {
+    const claim = entry.capabilities.find((c) => c.name === name);
+    if (!claim) return 'missing_capability';
+    if (!VERIFIED_PROVENANCE.has(claim.provenance)) return 'capability_not_verified';
+  }
+  return null;
+}
+
 // Limit checks are written so that NaN fails closed: a value must be provably within the limit.
 function checkEligibility(entry: ModelEntry, task: RoutingTask, units: number): RejectReason | null {
   if (entry.status !== 'active') return 'status_not_active';
   if ((task.excludedProviderIds ?? []).includes(entry.providerId)) return 'provider_excluded';
   // Missing region data means the model is not approved for it, so a named region fails closed.
   if (task.region !== undefined && !(entry.regions ?? []).includes(task.region)) return 'region_not_allowed';
-  for (const name of [task.capability, ...(task.requiredCapabilities ?? [])]) {
-    const claim = entry.capabilities.find((c) => c.name === name);
-    if (!claim) return 'missing_capability';
-    if (!VERIFIED_PROVENANCE.has(claim.provenance)) return 'capability_not_verified';
-  }
+  const capabilityReason = missingRequirement(entry, [task.capability, ...(task.requiredCapabilities ?? [])]);
+  if (capabilityReason) return capabilityReason;
   if (task.maxCostUsdCents !== undefined && !(entry.pricePerUnitUsdCents * units <= task.maxCostUsdCents)) {
     return 'over_budget';
   }
