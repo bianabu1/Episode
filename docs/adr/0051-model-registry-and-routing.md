@@ -19,10 +19,12 @@ The adapter contract requires `submit` to return the same `jobId` for a repeated
 ## Decision
 
 - **Pure module.** `apps/api/src/providers/routing.ts` has no I/O. It takes a registry array and a task and returns a `RoutingDecision`. Persistence and logging belong to the caller.
-- **Hard filters first.** A candidate is rejected with a named reason, in this order: `status_not_active`, `provider_excluded`, `missing_capability`, `capability_not_verified`, `over_budget`, `over_latency`, `availability_too_low`.
-- **Provenance.** Only `documented` or `benchmarked` capabilities pass. `test_double` never routes, so the fake adapter cannot be chosen in production routing.
+- **Hard filters first.** A candidate is rejected with a named reason, in this order: `status_not_active`, `provider_excluded`, `region_not_allowed`, `missing_capability`, `capability_not_verified`, `over_budget`, `over_latency`, `availability_too_low`.
+- **Provenance.** Only `documented` or `benchmarked` capabilities pass. `test_double` never routes, so the fake adapter cannot be chosen in production routing. The primary `capability` and every entry in `requiredCapabilities` must pass this check.
+- **Region.** When a task names a `region`, a model must list it in `regions`. A model with no `regions` data fails closed.
+- **Policy version.** A task may carry a `policyVersion`. An empty string throws. The decision echoes it (or `null`), so identical inputs can be replayed under the same policy.
 - **Weighted score, not cheapest-only.** Among eligible models the score is quality 0.4, cost 0.3, latency 0.2, availability 0.1, plus a 0.05 bonus for a user-preferred provider. Cost and latency are normalized against the eligible set. This lets a higher-quality model beat a cheaper one.
-- **Deterministic ties.** Equal scores sort by `providerId/modelId`.
+- **Deterministic ties.** Equal scores sort by `providerId/modelId`. Each eligible candidate carries a `breakdown` (quality, cost, latency, availability, preference) whose parts sum to its score.
 - **Every candidate is returned.** `candidates` lists each model as either rejected with a reason or eligible with its score and estimated cost, so the routing log can explain the choice.
 - **Price versions.** Each entry carries `priceVersion`, and the chosen decision returns it, so usage records (EP-0405) can cite the price in effect.
 

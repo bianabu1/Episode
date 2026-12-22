@@ -17,34 +17,48 @@ export interface ModelEntry {
   qualityScore: number; // 0..100, from benchmarks or documented tiers
   latencyP50Ms: number;
   availability: number; // 0..1
+  regions?: string[]; // absent means no region is approved (fails closed when a task names a region)
 }
 
 export interface RoutingTask {
   capability: string;
+  requiredCapabilities?: string[]; // each must be present and verified, in addition to `capability`
   estimatedUnits: number;
   maxCostUsdCents?: number;
   maxLatencyMs?: number;
   preferredProviderId?: string;
   excludedProviderIds?: string[];
+  region?: string;
+  policyVersion?: string; // echoed on the decision so the same inputs can be replayed under the same policy
 }
 
 export type RejectReason =
   | 'status_not_active'
+  | 'provider_excluded'
+  | 'region_not_allowed'
   | 'missing_capability'
   | 'capability_not_verified'
-  | 'provider_excluded'
   | 'over_budget'
   | 'over_latency'
   | 'availability_too_low';
 
+export interface ScoreBreakdown {
+  quality: number;
+  cost: number;
+  latency: number;
+  availability: number;
+  preference: number;
+}
+
 export type CandidateOutcome =
   | { modelKey: string; eligible: false; reason: RejectReason }
-  | { modelKey: string; eligible: true; score: number; costUsdCents: number };
+  | { modelKey: string; eligible: true; score: number; costUsdCents: number; breakdown: ScoreBreakdown };
 
 export interface RoutingDecision {
   chosen: { providerId: string; modelId: string; priceVersion: string; score: number } | null;
   candidates: CandidateOutcome[];
   reason: string;
+  policyVersion: string | null;
 }
 
 // Only documented or benchmarked capabilities satisfy a routed requirement (EP-0401 provenance).
@@ -90,9 +104,13 @@ export function createModelRegistry(entries: ModelEntry[]): ModelEntry[] {
 function checkEligibility(entry: ModelEntry, task: RoutingTask, units: number): RejectReason | null {
   if (entry.status !== 'active') return 'status_not_active';
   if ((task.excludedProviderIds ?? []).includes(entry.providerId)) return 'provider_excluded';
-  const claim = entry.capabilities.find((c) => c.name === task.capability);
-  if (!claim) return 'missing_capability';
-  if (!VERIFIED_PROVENANCE.has(claim.provenance)) return 'capability_not_verified';
+  // Missing region data means the model is not approved for it, so a named region fails closed.
+  if (task.region !== undefined && !(entry.regions ?? []).includes(task.region)) return 'region_not_allowed';
+  for (const name of [task.capability, ...(task.requiredCapabilities ?? [])]) {
+    const claim = entry.capabilities.find((c) => c.name === name);
+    if (!claim) return 'missing_capability';
+    if (!VERIFIED_PROVENANCE.has(claim.provenance)) return 'capability_not_verified';
+  }
   if (task.maxCostUsdCents !== undefined && !(entry.pricePerUnitUsdCents * units <= task.maxCostUsdCents)) {
     return 'over_budget';
   }
@@ -113,6 +131,10 @@ export function routeGeneration(registryInput: ModelEntry[], task: RoutingTask):
   assertFiniteNonNegative(task.estimatedUnits, 'estimatedUnits');
   if (task.maxCostUsdCents !== undefined) assertFiniteNonNegative(task.maxCostUsdCents, 'maxCostUsdCents');
   if (task.maxLatencyMs !== undefined) assertFiniteNonNegative(task.maxLatencyMs, 'maxLatencyMs');
+  if (task.policyVersion !== undefined && task.policyVersion.trim() === '') {
+    throw new Error('policyVersion must be a non-empty string when provided');
+  }
+  const policyVersion = task.policyVersion ?? null;
 
   const registry = createModelRegistry(registryInput);
   const units = task.estimatedUnits;
@@ -130,7 +152,7 @@ export function routeGeneration(registryInput: ModelEntry[], task: RoutingTask):
   }
 
   if (eligible.length === 0) {
-    return { chosen: null, candidates, reason: 'no eligible model after hard filters' };
+    return { chosen: null, candidates, reason: 'no eligible model after hard filters', policyVersion };
   }
 
   const costs = eligible.map((e) => e.pricePerUnitUsdCents * units);
@@ -142,24 +164,27 @@ export function routeGeneration(registryInput: ModelEntry[], task: RoutingTask):
 
   const scored = eligible.map((entry) => {
     const costUsdCents = entry.pricePerUnitUsdCents * units;
-    const score =
-      WEIGHTS.quality * (entry.qualityScore / 100) +
-      WEIGHTS.cost * normalize(costUsdCents, bestCost, worstCost) +
-      WEIGHTS.latency * normalize(entry.latencyP50Ms, bestLatency, worstLatency) +
-      WEIGHTS.availability * entry.availability +
-      (task.preferredProviderId === entry.providerId ? PREFERENCE_BONUS : 0);
-    return { entry, score, costUsdCents };
+    const breakdown: ScoreBreakdown = {
+      quality: WEIGHTS.quality * (entry.qualityScore / 100),
+      cost: WEIGHTS.cost * normalize(costUsdCents, bestCost, worstCost),
+      latency: WEIGHTS.latency * normalize(entry.latencyP50Ms, bestLatency, worstLatency),
+      availability: WEIGHTS.availability * entry.availability,
+      preference: task.preferredProviderId === entry.providerId ? PREFERENCE_BONUS : 0,
+    };
+    // The score is the sum of its parts, so the recorded breakdown always explains it exactly.
+    const score = breakdown.quality + breakdown.cost + breakdown.latency + breakdown.availability + breakdown.preference;
+    return { entry, score, costUsdCents, breakdown };
   });
 
   // Deterministic order: highest score, then provider and model IDs (code-point order, locale-independent).
   scored.sort((a, b) => b.score - a.score || compareCodeUnits(modelKey(a.entry), modelKey(b.entry)));
 
-  for (const { entry, score, costUsdCents } of scored) {
-    candidates.push({ modelKey: modelKey(entry), eligible: true, score, costUsdCents });
+  for (const { entry, score, costUsdCents, breakdown } of scored) {
+    candidates.push({ modelKey: modelKey(entry), eligible: true, score, costUsdCents, breakdown });
   }
 
   const winner = scored[0];
-  if (!winner) return { chosen: null, candidates, reason: 'no eligible model after hard filters' };
+  if (!winner) return { chosen: null, candidates, reason: 'no eligible model after hard filters', policyVersion };
   return {
     chosen: {
       providerId: winner.entry.providerId,
@@ -169,5 +194,6 @@ export function routeGeneration(registryInput: ModelEntry[], task: RoutingTask):
     },
     candidates,
     reason: `highest weighted score among ${eligible.length} eligible model(s)`,
+    policyVersion,
   };
 }
