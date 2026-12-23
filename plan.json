@@ -13,7 +13,7 @@
     { "id": "EP-0002", "phase": 0, "title": "Capability classification", "status": "completed", "evidence": "docs/discovery/02-capability-classification.md" },
     { "id": "EP-0003", "phase": 0, "title": "Traceability matrix", "status": "not_started", "evidence": null },
     { "id": "EP-0004", "phase": 0, "title": "Gap and contradiction register", "status": "in_review", "evidence": "docs/discovery/04-gap-register.md (G-001 to G-021)" },
-    { "id": "EP-0005", "phase": 0, "title": "Boundary review", "status": "not_started", "evidence": null },
+    { "id": "EP-0005", "phase": 0, "title": "Boundary review", "status": "in_review", "evidence": "docs/audit/EP-0005-boundary-review.md (10 trust boundaries, 19 crossings, data ownership, 8 gaps with owner decisions, diagram); gaps: draft pending owner approval, C10 and C13 authorization not traced line by line (G8)" },
     { "id": "EP-0006", "phase": 0, "title": "Draft ADRs", "status": "completed", "evidence": "docs/adr/0001-0008 (0001-0004 accepted, 0005 accepted under delegation, 0006 recommended owner defaults, 0007 email authentication, 0008 signed URLs, all under delegation)" },
     { "id": "EP-0007", "phase": 0, "title": "Root files", "status": "completed", "evidence": "README.md, IMPLEMENTATION_PLAN.md, plan.json" },
     { "id": "EP-0007a", "phase": 0, "title": "Handoff folder and run prompts", "status": "in_progress", "evidence": "docs/handoffs/ (template not yet written)" },
