@@ -538,6 +538,17 @@ describe('database migrations and tenant isolation', () => {
       });
     });
 
+    it('alerts every organization owner when break-glass access is granted', async () => {
+      const grant = await platformQuery<{ id: string }>('SELECT platform_request_break_glass($1, $2, $3) AS id', [ownerToken, orgA, 'Outage investigation']);
+      const alerts = await withTenantContext(db, {}, (tx) =>
+        tx.query<{ kind: string; grant_id: string }>('SELECT kind, grant_id FROM list_security_alerts($1, $2)', [tokenHashA, orgA]),
+      );
+      expect(alerts.rows).toEqual([{ kind: 'break_glass_access', grant_id: grant.rows[0]!.id }]);
+      await expect(
+        withTenantContext(db, {}, (tx) => tx.query('SELECT * FROM list_security_alerts($1, $2)', [tokenHashB, orgA])),
+      ).rejects.toThrow(/organization owner/);
+    });
+
     it('lists only the tenants a platform identity can currently reach', async () => {
       await grantSupport(supportId);
       const listed = await platformQuery<{ slug: string }>('SELECT slug FROM platform_list_granted_organizations($1)', [supportToken]);
