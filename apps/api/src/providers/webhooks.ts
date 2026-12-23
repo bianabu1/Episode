@@ -66,17 +66,38 @@ export function parseJobEvent(body: string): JobEvent | undefined {
   return { id, jobId, to: to as JobState };
 }
 
+// Claims an event id before it is applied. A claim must be atomic across instances, so the
+// durable implementation is backed by a unique key (migration 0024).
+export interface EventClaimStore {
+  claim(eventId: string, jobId: string): Promise<boolean>;
+  release(eventId: string, jobId: string): Promise<void>;
+}
+
+export function createInMemoryEventClaims(): EventClaimStore {
+  const claims = new Map<string, string>();
+  return {
+    async claim(eventId, jobId) {
+      if (claims.has(eventId)) return false;
+      claims.set(eventId, jobId);
+      return true;
+    },
+    async release(eventId, jobId) {
+      if (claims.get(eventId) === jobId) claims.delete(eventId);
+    },
+  };
+}
+
 export function createWebhookReceiver(deps: {
   secret: string;
   store: JobStateStore;
   nowMs: () => number;
   toleranceMs?: number;
+  claims?: EventClaimStore;
 }) {
-  // In-memory dedupe; a durable receiver needs a unique constraint on the event id.
-  const seenEventIds = new Set<string>();
+  const claims = deps.claims ?? createInMemoryEventClaims();
 
   return {
-    receive(input: { body: string; timestampMs: number; signature: string }): WebhookOutcome {
+    async receive(input: { body: string; timestampMs: number; signature: string }): Promise<WebhookOutcome> {
       const verified = verifyWebhookSignature({
         secret: deps.secret,
         body: input.body,
@@ -89,14 +110,19 @@ export function createWebhookReceiver(deps: {
 
       const event = parseJobEvent(input.body);
       if (!event) return { status: 'rejected', reason: 'invalid_event' };
-      if (seenEventIds.has(event.id)) return { status: 'duplicate' };
+      if (!(await claims.claim(event.id, event.jobId))) return { status: 'duplicate' };
 
       const from = deps.store.get(event.jobId);
-      if (from === undefined) return { status: 'rejected', reason: 'unknown_job' };
-      if (!canTransition(from, event.to)) return { status: 'rejected', reason: 'illegal_transition' };
+      if (from === undefined) {
+        await claims.release(event.id, event.jobId);
+        return { status: 'rejected', reason: 'unknown_job' };
+      }
+      if (!canTransition(from, event.to)) {
+        await claims.release(event.id, event.jobId);
+        return { status: 'rejected', reason: 'illegal_transition' };
+      }
 
       deps.store.set(event.jobId, event.to);
-      seenEventIds.add(event.id);
       return { status: 'applied', from, to: event.to };
     },
   };

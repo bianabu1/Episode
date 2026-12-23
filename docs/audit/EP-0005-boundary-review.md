@@ -76,7 +76,7 @@ Each item has impact, options, and a recommendation. Items touching security, da
 
 | ID | Gap | Impact | Options | Recommendation | Owner decision needed |
 |---|---|---|---|---|---|
-| G1 | Webhook dedupe is in memory (`webhooks.ts` line 75). A restart or second instance lets a replayed event apply twice. | Security and data integrity | (a) Unique constraint on event id in DB. (b) Keep in memory (single instance only). | (a) before multi-instance deployment. | Yes |
+| G1 | Webhook dedupe was in memory (`webhooks.ts`). A restart or second instance let a replayed event apply twice. **Implemented:** migration 0024 (`claim_webhook_event`, `release_webhook_event`) with `createPostgresEventClaims`; the receiver claims before applying and releases the claim on rejection. Awaiting owner acceptance. | Security and data integrity | (a) Unique constraint on event id in DB. (b) Keep in memory (single instance only). | (a) before multi-instance deployment. | Yes |
 | G2 | Routing and fallback decisions are not persisted (EP-0413, EP-0414). | Auditability of provider data flow | (a) Migration 0024+ with a decision table. (b) Log only. | (a), so each provider call can be traced to a policy version. | Yes (schema) |
 | G3 | Break-glass (`platform_request_break_glass`) has no second approver and no expiry review in the DB. It is gated by role, re-auth, and reason only. | Platform access to customer data | (a) Two-person approval. (b) Time-bound grant with audit alert. | (b) at minimum. | Yes |
 | G4 | Client grants can be revoked only by the agency side. The client account has no revoke path in the DB. | Client control over agency access | (a) Keep agency-only revoke. (b) Let the client revoke too. | Owner to decide. The current code is agency-only. | Yes |

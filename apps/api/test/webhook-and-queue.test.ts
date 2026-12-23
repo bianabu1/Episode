@@ -61,25 +61,25 @@ describe('webhook signature verification', () => {
 });
 
 describe('webhook receiver', () => {
-  it('produces one state transition when the same webhook is replayed', () => {
+  it('produces one state transition when the same webhook is replayed', async () => {
     const store = memoryStore({ j1: 'reserved' });
     const receiver = createWebhookReceiver({ secret: SECRET, store, nowMs: () => NOW });
     const body = '{"id":"evt-1","jobId":"j1","to":"dispatched"}';
 
-    const first = receiver.receive(signed(body));
-    const replay = receiver.receive(signed(body));
+    const first = await receiver.receive(signed(body));
+    const replay = await receiver.receive(signed(body));
 
     expect(first).toEqual({ status: 'applied', from: 'reserved', to: 'dispatched' });
     expect(replay).toEqual({ status: 'duplicate' });
     expect(store.states.get('j1')).toBe('dispatched');
   });
 
-  it('rejects an illegal transition without changing state or marking the event seen', () => {
+  it('rejects an illegal transition without changing state or marking the event seen', async () => {
     const store = memoryStore({ j1: 'dispatched' });
     const receiver = createWebhookReceiver({ secret: SECRET, store, nowMs: () => NOW });
     const body = '{"id":"evt-2","jobId":"j1","to":"reserved"}';
 
-    expect(receiver.receive(signed(body))).toEqual({
+    expect(await receiver.receive(signed(body))).toEqual({
       status: 'rejected',
       reason: 'illegal_transition',
     });
