@@ -1,6 +1,6 @@
 # Provider Integration Matrix (draft)
 
-Status: **Draft.** No provider has been called. Values come from the search snippets in `docs/audit/PROVIDER_TECHNICAL_VALIDATION.md`. Each must be confirmed in the sandbox (EP-0009) before use.
+Status: **Draft.** No provider has been called. Values come from the search snippets in `docs/audit/PROVIDER_TECHNICAL_VALIDATION.md`. Each must be confirmed in the sandbox (EP-0009) before use. The per-provider verification status (13 items) is tracked in [PROVIDER_VERIFICATION.md](./PROVIDER_VERIFICATION.md).
 
 | Capability | Provider | Role | Consent gate | Budget unit | Commercial-use check | Status |
 |---|---|---|---|---|---|---|
