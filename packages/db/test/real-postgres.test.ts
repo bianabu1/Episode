@@ -218,6 +218,50 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
     });
   });
 
+  it('refuses a cross-tenant brand profile read and hides routing decisions from other tenants (EP-0204)', async () => {
+    const orgM = (await client.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('iso-m', 'M') RETURNING id")).rows[0]!.id;
+    const orgN = (await client.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('iso-n', 'N') RETURNING id")).rows[0]!.id;
+    const ownerM = (await client.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('iso-owner-m@example.com', 'x') RETURNING id")).rows[0]!.id;
+    const ownerN = (await client.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('iso-owner-n@example.com', 'x') RETURNING id")).rows[0]!.id;
+    await client.query(
+      "INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner'), ($3, $4, 'organization_owner')",
+      [orgM, ownerM, orgN, ownerN],
+    );
+    const tokenM = randomBytes(32).toString('hex');
+    const tokenN = randomBytes(32).toString('hex');
+    await client.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour'), ($3, $4, now() + interval '1 hour')", [
+      tokenM,
+      ownerM,
+      tokenN,
+      ownerN,
+    ]);
+
+    await client.query(
+      "SELECT record_routing_decision($1, $2, 'iso-job', 'video', 'routing-v1', 'selected', 'a/m', 'a/m', 0, NULL, '{}'::jsonb)",
+      [tokenM, orgM],
+    );
+
+    await client.query('GRANT SELECT ON provider_routing_decisions TO episode_app');
+    const countAs = async (orgSetting: string) => {
+      await client.query('BEGIN');
+      try {
+        await client.query('SET LOCAL ROLE episode_app');
+        await client.query("SELECT set_config('app.org_id', $1, true)", [orgSetting]);
+        const { rows } = await client.query<{ count: string }>('SELECT count(*) FROM provider_routing_decisions');
+        return Number(rows[0]!.count);
+      } finally {
+        await client.query('ROLLBACK');
+      }
+    };
+    expect(await countAs(orgN)).toBe(0);
+    expect(await countAs(orgM)).toBe(1);
+    await client.query('REVOKE SELECT ON provider_routing_decisions FROM episode_app');
+
+    await expect(client.query('SELECT * FROM brand_profile_latest($1, $2)', [tokenN, orgM])).rejects.toMatchObject({
+      code: expect.stringMatching(/^(42501|P0002)$/),
+    });
+  });
+
   it('lets only the application role execute the webhook claim functions (RT-0020)', async () => {
     const { rows } = await client.query<{ fn: string; auth: boolean; app: boolean }>(
       `SELECT fn,
