@@ -289,7 +289,7 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
   });
 
   it('lets only the application role execute the identity lifecycle functions (EP-0209, EP-0210)', async () => {
-    const fns = ['transfer_ownership(text,uuid,uuid)', 'accept_terms(text,text)', 'terms_accepted(text,text)', 'set_active_organization(text,uuid)', 'active_organization(text)', 'leave_organization(text,uuid)', 'publish_agent_version(text,text,int)'];
+    const fns = ['transfer_ownership(text,uuid,uuid)', 'accept_terms(text,text)', 'terms_accepted(text,text)', 'set_active_organization(text,uuid)', 'active_organization(text)', 'leave_organization(text,uuid)', 'publish_agent_version(text,text,int)', 'request_agent_approval(text,uuid,text,text,int,text,text,timestamptz)', 'decide_agent_approval(text,uuid,uuid,text,text)', 'agent_may_resume(text,uuid,uuid,int,text)'];
     const { rows } = await client.query<{ fn: string; auth: boolean; app: boolean }>(
       `SELECT fn,
               has_function_privilege('episode_auth', fn, 'EXECUTE') AS auth,
