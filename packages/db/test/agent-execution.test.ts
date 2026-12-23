@@ -140,4 +140,17 @@ describe('agent execution records, replay and cost limits (EP-0509)', () => {
     await expect(db.query('SELECT * FROM replay_agent_run($1, $2, $3)', [viewerToken, org, run])).rejects.toMatchObject({ code: '42501' });
     await expect(db.query('SELECT * FROM replay_agent_run($1, $2, $3)', [outsiderToken, org, run])).rejects.toMatchObject({ code: '42501' });
   });
+
+  it('ends a run that is past its timeout, marks it escalated, and refuses the event', async () => {
+    await publish();
+    const run = await start();
+    await db.query("UPDATE agent_task_runs SET started_at = now() - interval '1 day' WHERE id = $1", [run]);
+    const result = await db.query<{ record_agent_event: number | null }>('SELECT record_agent_event($1, $2, $3, $4, $5::jsonb, $6) AS record_agent_event', [writerToken, org, run, 'tool_call', '{}', 0]);
+    expect(result.rows[0]!.record_agent_event).toBeNull();
+    const state = await db.query<{ status: string; stop_reason: string; escalated: boolean }>(
+      'SELECT status, stop_reason, escalated FROM agent_task_runs WHERE id = $1',
+      [run],
+    );
+    expect(state.rows[0]).toEqual({ status: 'failed', stop_reason: 'timeout', escalated: true });
+  });
 });
