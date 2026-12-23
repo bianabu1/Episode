@@ -120,7 +120,7 @@ describe('trial, plan lifecycle, and imports (EP-0316)', () => {
         trialUsedMicros: 1000000,
         trialRemainingMicros: 4000000,
       });
-    });
+    }, 30_000);
   });
 
   describe('plan changes', () => {

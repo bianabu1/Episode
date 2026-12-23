@@ -62,25 +62,38 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
   let port: number;
 
   beforeAll(async () => {
-    port = await freePort();
-    server = new EmbeddedPostgres({
-      databaseDir: mkdtempSync(join(tmpdir(), 'ep-pg-')),
-      user: SUPERUSER,
-      password: SUPERUSER_PASSWORD,
-      port,
-      persistent: false,
-      onLog: () => {},
-      onError: () => {},
-    });
-    await server.initialise();
-    await server.start();
+    // A port can be taken between being picked and being bound, and startup can be slow under load.
+    // Each attempt uses a new port and data directory; a failed attempt is stopped before the next.
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      port = await freePort();
+      server = new EmbeddedPostgres({
+        databaseDir: mkdtempSync(join(tmpdir(), 'ep-pg-')),
+        user: SUPERUSER,
+        password: SUPERUSER_PASSWORD,
+        port,
+        persistent: false,
+        onLog: () => {},
+        onError: () => {},
+      });
+      try {
+        await server.initialise();
+        await server.start();
+        lastError = undefined;
+        break;
+      } catch (error) {
+        lastError = error;
+        await server.stop().catch(() => undefined);
+      }
+    }
+    if (lastError !== undefined) throw lastError;
     client = new pg.Client({ host: '127.0.0.1', port, user: SUPERUSER, password: SUPERUSER_PASSWORD, database: 'postgres' });
     await client.connect();
     await client.query('CREATE DATABASE episode_test');
     await client.end();
     client = new pg.Client({ host: '127.0.0.1', port, user: SUPERUSER, password: SUPERUSER_PASSWORD, database: 'episode_test' });
     await client.connect();
-  }, 120_000);
+  }, 180_000);
 
   afterAll(async () => {
     await client?.end().catch(() => undefined);
