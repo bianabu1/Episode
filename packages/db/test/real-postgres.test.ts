@@ -159,4 +159,19 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
       code: '42501',
     });
   });
+
+  it('lets exactly one of two concurrent deliveries claim a provider event (G1)', async () => {
+    const claimOnNewConnection = async () => {
+      const other = new pg.Client({ host: '127.0.0.1', port, user: SUPERUSER, password: SUPERUSER_PASSWORD, database: 'episode_test' });
+      await other.connect();
+      try {
+        const { rows } = await other.query<{ claimed: boolean }>('SELECT claim_webhook_event($1, $2) AS claimed', ['evt-race-1', 'job-race']);
+        return rows[0]!.claimed === true;
+      } finally {
+        await other.end();
+      }
+    };
+    const results = await Promise.all([claimOnNewConnection(), claimOnNewConnection(), claimOnNewConnection()]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
 });
