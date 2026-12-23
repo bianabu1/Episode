@@ -48,6 +48,7 @@ export interface FallbackRecord {
   originalProvider: string;
   finalProvider: string | null;
   fallbackProvider: string | null; // last fallback provider entered, or null if none
+  fallbackCount: number; // number of providers entered after the original
   reason: ErrorKind | null; // error kind that triggered the most recent fallback
   retryCount: number;
   extraCostUsdCents: number;
@@ -105,6 +106,7 @@ export async function runWithFallback(input: FallbackInput): Promise<FallbackRec
   let extraCostUsdCents = 0;
   let finalProvider: string | null = null;
   let fallbackProvider: string | null = null;
+  let fallbackCount = 0;
   let reason: ErrorKind | null = null;
   let attempted = false;
   const skipped: SkippedProvider[] = [];
@@ -113,6 +115,7 @@ export async function runWithFallback(input: FallbackInput): Promise<FallbackRec
     originalProvider: originalKey,
     finalProvider,
     fallbackProvider,
+    fallbackCount,
     reason,
     retryCount,
     extraCostUsdCents,
@@ -187,6 +190,7 @@ export async function runWithFallback(input: FallbackInput): Promise<FallbackRec
       }
       extraCostUsdCents += cost;
       fallbackProvider = key;
+      fallbackCount += 1;
     }
 
     finalProvider = key;
