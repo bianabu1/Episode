@@ -15,6 +15,11 @@ Branch / commit: feature/EP-0413-routing-engine / see git log for the EP-0204 co
   3. Row-level security on `scenes` returns no rows without a tenant context, zero rows for another tenant, and one row for the owning tenant. The grant to `episode_app` is test-only and revoked afterwards.
   4. Authorization functions refuse a tenant call that names another organization: a scene read through the wrong organization returns `P0002`, a read or create with no membership returns `42501`.
   5. Exactly one of three concurrent deliveries of the same provider event claims it (G1). This needs a real server: PGlite is single-connection and cannot show the race.
+  6. An asset download is served to the owning organization and refused to another, through `get_asset_version_for_download` (storage path).
+
+## Remaining surfaces
+
+- Cache keys, other background jobs and logs: no such code exists in the repository yet, so there is nothing to test.
 - The `postinstall` script of `@embedded-postgres/windows-x64` (a symlink helper that does nothing unless its JSON file exists) is not approved. The server runs without it.
 
 ## Evidence

@@ -174,4 +174,47 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
     const results = await Promise.all([claimOnNewConnection(), claimOnNewConnection(), claimOnNewConnection()]);
     expect(results.filter(Boolean)).toHaveLength(1);
   });
+
+  it('serves an asset download only to its own organization (storage path)', async () => {
+    const orgP = (await client.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('asset-p', 'P') RETURNING id")).rows[0]!.id;
+    const orgQ = (await client.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('asset-q', 'Q') RETURNING id")).rows[0]!.id;
+    const ownerP = (await client.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('owner-p@example.com', 'x') RETURNING id")).rows[0]!.id;
+    const ownerQ = (await client.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('owner-q@example.com', 'x') RETURNING id")).rows[0]!.id;
+    await client.query(
+      "INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner'), ($3, $4, 'organization_owner')",
+      [orgP, ownerP, orgQ, ownerQ],
+    );
+    const tokenP = randomBytes(32).toString('hex');
+    const tokenQ = randomBytes(32).toString('hex');
+    await client.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour'), ($3, $4, now() + interval '1 hour')", [
+      tokenP,
+      ownerP,
+      tokenQ,
+      ownerQ,
+    ]);
+
+    const asset = randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+    const version = randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+    await client.query(
+      "SELECT create_asset($1, $2, $3, $4, '', 'Logo', 'image', $5::text[], 'owned', 'org-p/logo.png', 'image/png', 10, $6, 'clean', 'object', '{}'::jsonb)",
+      [tokenP, orgP, asset, version, [], 'a'.repeat(64)],
+    );
+
+    const served = await client.query<{ storage_key: string }>('SELECT storage_key FROM get_asset_version_for_download($1, $2, $3, $4)', [
+      tokenP,
+      orgP,
+      asset,
+      version,
+    ]);
+    expect(served.rows).toEqual([expect.objectContaining({ storage_key: 'org-p/logo.png' })]);
+
+    // The other tenant's owner, naming its own organization, does not have this asset.
+    await expect(client.query('SELECT * FROM get_asset_version_for_download($1, $2, $3, $4)', [tokenQ, orgQ, asset, version])).rejects.toMatchObject({
+      code: expect.stringMatching(/^(42501|P0002)$/),
+    });
+    // The owner of P naming Q's organization is refused by the actor check.
+    await expect(client.query('SELECT * FROM get_asset_version_for_download($1, $2, $3, $4)', [tokenP, orgQ, asset, version])).rejects.toMatchObject({
+      code: expect.stringMatching(/^(42501|P0002)$/),
+    });
+  });
 });
