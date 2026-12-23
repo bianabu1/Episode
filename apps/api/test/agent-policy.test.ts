@@ -5,6 +5,7 @@ import {
   evaluateToolCall,
   parsePermissionScope,
   queueFor,
+  storageKeyAllowed,
   type AgentGrant,
   type PolicyDecision,
   type ToolDefinition,
@@ -82,5 +83,16 @@ describe('group isolation (EP-0510)', () => {
   it('keeps separate queues for each group', () => {
     expect(queueFor('platform')).not.toBe(queueFor('customer'));
     expect(queueFor('platform')).toBe('agents.platform');
+  });
+
+  it('confines customer agents to their own organization prefix and platform agents to platform/', () => {
+    const org = '11111111-1111-4111-8111-111111111111';
+    const other = '22222222-2222-4222-8222-222222222222';
+    expect(storageKeyAllowed('customer', org, `orgs/${org}/assets/a/v1`)).toBe(true);
+    expect(storageKeyAllowed('customer', org, `orgs/${other}/assets/a/v1`)).toBe(false);
+    expect(storageKeyAllowed('customer', org, `orgs/${org}/../${other}/assets/a`)).toBe(false);
+    expect(storageKeyAllowed('customer', org, 'platform/metrics/daily')).toBe(false);
+    expect(storageKeyAllowed('platform', org, 'platform/metrics/daily')).toBe(true);
+    expect(storageKeyAllowed('platform', org, `orgs/${org}/assets/a/v1`)).toBe(false);
   });
 });

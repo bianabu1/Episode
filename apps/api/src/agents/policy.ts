@@ -75,6 +75,13 @@ export function queueFor(group: AgentGroup): string {
   return group === 'platform' ? 'agents.platform' : 'agents.customer';
 }
 
+// Storage prefixes per group (EP-0510). Customer agents may touch only their own organization's prefix
+// (the one asset-routes uses: orgs/<org>/...). Platform agents may touch only platform/.
+export function storageKeyAllowed(group: AgentGroup, orgId: string, key: string): boolean {
+  if (group === 'platform') return key.startsWith('platform/');
+  return key.startsWith(`orgs/${orgId}/`) && !key.includes('..');
+}
+
 export function parsePermissionScope(scope: string): string[] {
   return scope
     .split(',')
