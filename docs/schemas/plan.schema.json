@@ -6,6 +6,11 @@
   "properties": {
     "project": { "type": "string" },
     "version": { "type": "string" },
+    "active_task": {
+      "description": "ID of the one task a resuming agent must continue. Null when none is active.",
+      "type": ["string", "null"],
+      "pattern": "^EP-[0-9]{4}[a-z]?$"
+    },
     "gate": {
       "type": "object",
       "additionalProperties": {

@@ -16,7 +16,7 @@ Work on the correct task from the correct state, safely, and in the right order.
 
 ## Step 0 — Orient (read only)
 
-Read, in order: `README.md`, `IMPLEMENTATION_PLAN.md`, `plan.json` (validate against `docs/schemas/plan.schema.json`), the latest handoff note (`docs/handoffs/`), relevant ADRs, the Build Guide section for the current phase, and the blueprint Parts named by the current task. Change nothing yet.
+Read, in order: `README.md`, `IMPLEMENTATION_PLAN.md`, `plan.json` (validate against `docs/schemas/plan.schema.json`; the top-level `active_task` names the one task to resume, and the handoff note named by that task's `last_checkpoint` is the starting point), the latest handoff note (`docs/handoffs/`), relevant ADRs, the Build Guide section for the current phase, and the blueprint Parts named by the current task. Change nothing yet.
 
 ## Step 1 — Establish ground truth
 

@@ -16,6 +16,9 @@ for (const task of plan.tasks ?? []) {
   if (seen.has(task.id)) errors.push(`duplicate task id ${task.id}`);
   seen.add(task.id);
 }
+if (plan.active_task && !seen.has(plan.active_task)) {
+  errors.push(`active_task ${plan.active_task} is not a task id`);
+}
 
 if (errors.length > 0) {
   for (const error of errors) console.error(`plan.json: ${error}`);
