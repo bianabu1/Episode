@@ -13,6 +13,7 @@ Branch / commit: feature/EP-0413-routing-engine / see git log for the EP-0204 co
   1. All migrations apply through the production runner (`migrate`) on the real server.
   2. `episode_app` has no direct table access (SQLSTATE 42501).
   3. Row-level security on `scenes` returns no rows without a tenant context, zero rows for another tenant, and one row for the owning tenant. The grant to `episode_app` is test-only and revoked afterwards.
+  4. Authorization functions refuse a tenant call that names another organization: a scene read through the wrong organization returns `P0002`, a read or create with no membership returns `42501`.
 - The `postinstall` script of `@embedded-postgres/windows-x64` (a symlink helper that does nothing unless its JSON file exists) is not approved. The server runs without it.
 
 ## Evidence

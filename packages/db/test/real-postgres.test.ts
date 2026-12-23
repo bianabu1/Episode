@@ -1,5 +1,6 @@
 import { createServer } from 'node:net';
 import { mkdtempSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -124,5 +125,38 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
     expect(await countAs(orgB)).toBe(0);
     expect(await countAs(orgA)).toBe(1);
     await client.query('REVOKE SELECT ON scenes FROM episode_app');
+  });
+
+  it('refuses a tenant call that names another organization, through the authorization functions', async () => {
+    const orgX = (await client.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('authz-x', 'X') RETURNING id")).rows[0]!.id;
+    const orgY = (await client.query<{ id: string }>("INSERT INTO organizations (slug, name) VALUES ('authz-y', 'Y') RETURNING id")).rows[0]!.id;
+    const ownerX = (await client.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('owner-x@example.com', 'x') RETURNING id")).rows[0]!.id;
+    const ownerY = (await client.query<{ id: string }>("INSERT INTO users (email, password_hash) VALUES ('owner-y@example.com', 'x') RETURNING id")).rows[0]!.id;
+    await client.query(
+      "INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'organization_owner'), ($3, $4, 'organization_owner')",
+      [orgX, ownerX, orgY, ownerY],
+    );
+    const tokenFor = async (userId: string) => {
+      const hash = randomBytes(32).toString('hex');
+      await client.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [hash, userId]);
+      return hash;
+    };
+    const tokenX = await tokenFor(ownerX);
+    const tokenY = await tokenFor(ownerY);
+
+    const scene = (await client.query<{ id: string }>('SELECT create_scene($1, $2, $3) AS id', [tokenX, orgX, 'Authz scene'])).rows[0]!.id;
+
+    // Owner of Y reads X's scene by naming Y: the scene is not in Y.
+    await expect(client.query('SELECT * FROM list_scene_references($1, $2, $3)', [tokenY, orgY, scene])).rejects.toMatchObject({
+      code: 'P0002',
+    });
+    // Owner of Y names X's organization: no membership in X, so the actor check refuses.
+    await expect(client.query('SELECT * FROM list_scene_references($1, $2, $3)', [tokenY, orgX, scene])).rejects.toMatchObject({
+      code: '42501',
+    });
+    // Owner of Y cannot create a scene in X.
+    await expect(client.query('SELECT create_scene($1, $2, $3)', [tokenY, orgX, 'Intrusion'])).rejects.toMatchObject({
+      code: '42501',
+    });
   });
 });
