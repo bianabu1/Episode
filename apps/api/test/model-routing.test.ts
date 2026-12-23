@@ -11,6 +11,7 @@ function model(overrides: Partial<ModelEntry> & Pick<ModelEntry, 'providerId' | 
     qualityScore: 50,
     latencyP50Ms: 1000,
     availability: 0.99,
+    dataTermsVerified: true,
     ...overrides,
   };
 }
@@ -21,6 +22,24 @@ function rejectReason(decision: ReturnType<typeof routeGeneration>, key: string)
   const outcome = decision.candidates.find((c) => c.modelKey === key);
   return outcome && !outcome.eligible ? outcome.reason : undefined;
 }
+
+describe('routeGeneration data-use terms (G5)', () => {
+  it('excludes a provider whose data-use terms are not verified when the task carries customer data', () => {
+    const decision = routeGeneration([model({ providerId: 'u', modelId: 'm', dataTermsVerified: false })], task);
+    expect(decision.chosen).toBeNull();
+    expect(decision.candidates).toEqual([{ modelKey: 'u/m', eligible: false, reason: 'data_terms_unverified' }]);
+  });
+
+  it('treats a model with no data-terms field as unverified', () => {
+    const decision = routeGeneration([model({ providerId: 'u', modelId: 'm', dataTermsVerified: undefined })], task);
+    expect(decision.chosen).toBeNull();
+  });
+
+  it('allows an unverified provider only for a task that declares no customer data', () => {
+    const registry = [model({ providerId: 'u', modelId: 'm', dataTermsVerified: false })];
+    expect(routeGeneration(registry, { ...task, customerData: false }).chosen?.providerId).toBe('u');
+  });
+});
 
 describe('routeGeneration', () => {
   it('never routes to a test double or undocumented capability', () => {

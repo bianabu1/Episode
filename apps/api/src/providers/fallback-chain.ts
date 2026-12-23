@@ -5,14 +5,14 @@ import {
   ProviderError,
 } from './adapter-contract.ts';
 import { decideRetry, type RetryPolicy } from './job-lifecycle.ts';
-import { missingRequirement, modelKey, type ModelEntry, type RejectReason } from './routing.ts';
+import { dataTermsReason, missingRequirement, modelKey, type ModelEntry, type RejectReason } from './routing.ts';
 
 // Fallback chain (EP-0414). Moves a generation to the next provider only when the current one
 // definitely did not create a job. Any outcome that might have created one is reconciled by key
 // before anything else, so a fallback never produces a second charge for the same request.
 
 export interface FallbackCandidate {
-  entry: Pick<ModelEntry, 'providerId' | 'modelId' | 'pricePerUnitUsdCents' | 'capabilities'>;
+  entry: Pick<ModelEntry, 'providerId' | 'modelId' | 'pricePerUnitUsdCents' | 'capabilities' | 'dataTermsVerified'>;
   submit(request: GenerationRequest): Promise<{ jobId: string }>;
   // Finds a job already created under this request's idempotency key, or null if none exists.
   lookup(request: GenerationRequest): Promise<{ jobId: string } | null>;
@@ -61,6 +61,7 @@ export interface FallbackInput {
   request: GenerationRequest;
   requiredCapabilities: string[];
   estimatedUnits: number;
+  customerData?: boolean; // defaults to true, as in routing: unverified providers never receive customer data
   chain: FallbackCandidate[]; // ordered, primary first
   policies: ReadonlyMap<string, FallbackPolicy>;
   random: () => number;
@@ -177,6 +178,11 @@ export async function runWithFallback(input: FallbackInput): Promise<FallbackRec
     const missing = missingRequirement(candidate.entry, input.requiredCapabilities);
     if (missing) {
       skipped.push({ modelKey: key, reason: missing });
+      continue;
+    }
+    const dataReason = dataTermsReason(candidate.entry, input.customerData);
+    if (dataReason) {
+      skipped.push({ modelKey: key, reason: dataReason });
       continue;
     }
 

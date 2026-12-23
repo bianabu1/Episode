@@ -25,7 +25,7 @@ function candidate(
   overrides: Partial<Pick<FallbackCandidate, 'lookup'>> & { capabilities?: CapabilityClaim[] } = {},
 ): FallbackCandidate {
   return {
-    entry: { providerId, modelId: 'm', pricePerUnitUsdCents: 10, capabilities: overrides.capabilities ?? VIDEO },
+    entry: { providerId, modelId: 'm', pricePerUnitUsdCents: 10, capabilities: overrides.capabilities ?? VIDEO, dataTermsVerified: true },
     submit,
     lookup: overrides.lookup ?? (async () => null),
   };
@@ -59,6 +59,26 @@ describe('runWithFallback', () => {
     expect(record.finalProvider).toBe('b/m');
     expect(record.reason).toBe('unavailable');
     expect(record.extraCostUsdCents).toBe(10);
+  });
+
+  it('never sends customer data to a fallback provider whose data terms are unverified', async () => {
+    let unverifiedSubmits = 0;
+    const primary = candidate('a', async () => {
+      throw providerError('unavailable', 'retryable');
+    });
+    const unverified: FallbackCandidate = {
+      ...candidate('b', async () => {
+        unverifiedSubmits += 1;
+        return { jobId: 'b-1' };
+      }),
+      entry: { providerId: 'b', modelId: 'm', pricePerUnitUsdCents: 10, capabilities: VIDEO, dataTermsVerified: false },
+    };
+
+    const record = await run([primary, unverified]);
+
+    expect(unverifiedSubmits).toBe(0);
+    expect(record.skipped).toEqual([{ modelKey: 'b/m', reason: 'data_terms_unverified' }]);
+    expect(record.result).toEqual({ status: 'failed', stop: 'providers_exhausted' });
   });
 
   it('does not shop for another provider on content_rejected', async () => {

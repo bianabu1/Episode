@@ -14,6 +14,7 @@ function model(overrides: Partial<ModelEntry> & Pick<ModelEntry, 'providerId' | 
     qualityScore: 50,
     latencyP50Ms: 1000,
     availability: 0.99,
+    dataTermsVerified: true,
     ...overrides,
   };
 }
@@ -31,6 +32,24 @@ function rejectReason(decision: RoutingDecision, key: string): string {
 }
 
 const baseTask = { capability: 'video_generation', estimatedUnits: 1 };
+
+describe('routeGeneration data-use terms (G5)', () => {
+  it('excludes a provider whose data-use terms are not verified when the task carries customer data', () => {
+    const decision = routeGeneration([model({ providerId: 'u', modelId: 'm', dataTermsVerified: false })], baseTask);
+    expect(decision.chosen).toBeNull();
+    expect(rejectReason(decision, 'u/m')).toBe('data_terms_unverified');
+  });
+
+  it('treats a model with no data-terms field as unverified', () => {
+    const decision = routeGeneration([model({ providerId: 'u', modelId: 'm', dataTermsVerified: undefined })], baseTask);
+    expect(decision.chosen).toBeNull();
+  });
+
+  it('allows an unverified provider only for a task that declares no customer data', () => {
+    const registry = [model({ providerId: 'u', modelId: 'm', dataTermsVerified: false })];
+    expect(routeGeneration(registry, { ...baseTask, customerData: false }).chosen?.providerId).toBe('u');
+  });
+});
 
 describe('routeGeneration region and policy', () => {
   it('rejects models that do not list the requested region, and models with no region data (fail closed)', () => {
