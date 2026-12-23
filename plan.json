@@ -5,8 +5,8 @@
   "active_task": null,
   "gate": {
     "G0": {
-      "description": "Pre-development audit, Red Team review, and written owner approval",
-      "status": "in_review"
+      "description": "Pre-development audit, Red Team review, and written owner approval. Approved by the owner on 2026-12-23 (reply: \"approve\") for the recommendations in docs/handoffs/G0-readiness.md. Not approved: EP-0009 credentials (G-011), G4 client revoke, G3 two-person approval, EP-0412 provider verification",
+      "status": "completed"
     }
   },
   "tasks": [

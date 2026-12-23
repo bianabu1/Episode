@@ -4,7 +4,7 @@ EPISODE is a multi-agent AI creative and marketing operating system. It is not a
 
 ## Status
 
-**Phase 0 (discovery and documentation) — in review.** Application code exists for ledger tasks in Phases 1 to 4 (see [plan.json](plan.json)), built before gate G0 was recorded as approved. Written owner approval of G0 is still pending, and the Pre-Development Audit and Red Team review are required before Phase 1 is treated as approved (G0).
+**Phase 0 (discovery and documentation) — in review.** Gate G0 was approved in writing by the owner on 2026-12-23 for the recommendations in [docs/handoffs/G0-readiness.md](docs/handoffs/G0-readiness.md). Work on code for ledger tasks in Phases 1 to 4 (see [plan.json](plan.json)) was built before that approval. Items the owner has not decided are listed in the handoff, including EP-0009 credentials, client revoke and EP-0412 provider verification.
 
 ## Source of truth
 

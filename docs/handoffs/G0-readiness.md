@@ -35,6 +35,11 @@ Branch / commit: feature/EP-0413-routing-engine / see git log for this commit
 - EP-0003: review the traceability matrix. Mapping columns are `UNMAPPED` until reviewed.
 - Blocked on access or purchase: EP-0111 (domain), EP-0204 (`DATABASE_URL`), EP-0208, EP-0319.
 
+## Decision record
+
+- 2026-12-23, owner reply "approve": G0 approved for the recommendations above. G-001 and G-002 resolved. Boundary gaps G1, G2, G3 (at scope b) and G5 accepted.
+- Not decided: G-011 (EP-0009 credentials), G4 (client revoke), G3 two-person approval (a), EP-0412 provider verification, and the EP-0003 mapping columns.
+
 ## Next step
 
-- Owner records G0 in writing (or directs a stop), accepts or amends ADRs 0001 to 0004, and gives the boundary-gap decisions above.
+- Owner decides the items under "Not decided" when ready. Phase 1 work can continue on the approved scope.

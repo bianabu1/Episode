@@ -4,8 +4,8 @@ Severity: **P0** blocks development. **P1** must be resolved before the affected
 
 | ID | Sev | Gap or contradiction | Evidence | Resolution path |
 |----|-----|---------------------|----------|-----------------|
-| G-001 | P0 | No written owner G0 approval is on file. The owner's "you have all my approvals" is not recorded as G0 approval for the audit and Phase 1. | Activation prompt gating rules | Owner confirms G0 in writing |
-| G-002 | P0 | Framework, monorepo tooling, tenancy strategy, and auth provider are undecided. Phase 1 cannot start without them. | Build Guide §16.4 | Proposed ADRs `docs/adr/0001`–`0004` for owner acceptance |
+| G-001 | P0 | Resolved 2026-12-23: the owner approved G0 in writing (reply: "approve") for the recommendations in `docs/handoffs/G0-readiness.md`. | Activation prompt gating rules | Done |
+| G-002 | P0 | Resolved: ADRs 0001 to 0004 are marked Accepted in their own files (0001 to 0003 with owner approval, 0004 under delegation). The owner approved them as part of G0 on 2026-12-23. | Build Guide §16.4 | Done |
 | G-003 | P1 | HTML spec describes two domains. Blueprint describes three workspaces plus Direct Brand. | HTML spec vs `blueprint.md` Part 4 | Adopt blueprint model; record in boundary review |
 | G-004 | P1 | HTML spec uses "Platform Super Admin". Blueprint uses "Platform Admin". | Naming across documents | Adopt "Platform Admin"; confirm with owner |
 | G-005 | P1 | HTML spec embeds an outdated blueprint. | Activation prompt says the embedded version is stale | Use `blueprint.md` v1.3 as the source of truth |
