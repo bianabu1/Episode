@@ -1,6 +1,6 @@
 # ADR 0060 — Agent runtime design (Phase 5, proposed)
 
-Status: **Proposed. Design only. No Phase 5 code is started.** Phase 5 entry requires Phase 4 exit approval (build guide section 7), which is not yet met (EP-0408). Owner: bburish. Review trigger: before Phase 5 starts.
+Status: **Design accepted under the owner's standing approval ("do the recommendation"), recommended defaults for the four open decisions below. No Phase 5 code is started.** Phase 5 entry requires Phase 4 exit approval (build guide section 7), which is not yet met (EP-0408). Owner: bburish. Review trigger: before Phase 5 starts.
 
 ## Context
 
@@ -29,10 +29,15 @@ Each step gets tests and a Code Red Team pass (section 27) before the next.
 
 ## Open decisions for the owner
 
-- Whether the platform agent group gets its own database role, or shares the application role with separate policies. This document recommends a separate role.
-- Which department agents exist first (the guide names Creative, Production and Marketing).
-- Where agent workers run (a separate process per group is recommended; the hosting choice is not decided).
-- Cost limits per tenant and per task: the values are not defined in the guide.
+Recommended defaults accepted under the owner's standing approval:
+
+- **Platform agent database role:** a separate role, not the shared application role.
+- **First departments:** Creative, Production and Marketing, as the guide names them.
+- **Worker hosting:** a separate process per agent group.
+
+Still open, because the guide gives no values:
+
+- **Cost limits per tenant and per task.** No numbers are defined anywhere in the guide. EP-0509 needs them before it can be built.
 
 ## Consequences
 

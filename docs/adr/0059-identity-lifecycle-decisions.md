@@ -1,6 +1,6 @@
 # ADR 0059 — Identity lifecycle decisions for EP-0209 and EP-0210
 
-Status: **Proposed under the owner's standing approval ("approve everything"). Recommended defaults, to be reviewed.** Owner: bburish. Review trigger: before the first customer organization is created, or before Phase 2 exit.
+Status: **Accepted under the owner's standing approval ("approve everything", "do the recommendation"), recommended defaults.** Owner: bburish. Review trigger: before the first customer organization is created, or before Phase 2 exit.
 
 ## Context
 
