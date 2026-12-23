@@ -300,6 +300,29 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
     expect(rows).toEqual(fns.map((fn) => ({ fn, auth: false, app: true })));
   });
 
+  it('gives platform agents their own role: registry read only, no tenant tables, no customer functions (EP-0510)', async () => {
+    // Each check runs in its own transaction, because a denied statement aborts the transaction it is in.
+    const asPlatformRole = async (sql: string) => {
+      await client.query('BEGIN');
+      try {
+        await client.query('SET LOCAL ROLE episode_platform');
+        return await client.query<{ count: string }>(sql);
+      } finally {
+        await client.query('ROLLBACK');
+      }
+    };
+    const registry = await asPlatformRole('SELECT count(*) FROM agent_versions');
+    expect(Number(registry.rows[0]!.count)).toBeGreaterThanOrEqual(0);
+    await expect(asPlatformRole('SELECT count(*) FROM context_items')).rejects.toMatchObject({ code: '42501' });
+    await expect(asPlatformRole('SELECT count(*) FROM agent_task_runs')).rejects.toMatchObject({ code: '42501' });
+
+    const privileges = await client.query<{ fn: string; allowed: boolean }>(
+      `SELECT fn, has_function_privilege('episode_platform', fn, 'EXECUTE') AS allowed
+       FROM unnest(ARRAY['start_agent_run(text,uuid,text,text,int)', 'retrieve_context(text,uuid,text,text)']) AS f(fn)`,
+    );
+    expect(privileges.rows.every((r) => r.allowed === false)).toBe(true);
+  });
+
   it('refuses a superuser connection and accepts a least-privilege login role (RT-0007 guard)', async () => {
     await expect(assertLeastPrivilegeConnection(client)).rejects.toThrow(/superuser or bypasses RLS/);
 
