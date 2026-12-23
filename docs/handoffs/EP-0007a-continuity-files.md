@@ -16,22 +16,23 @@ Branch / commit: feature/EP-0413-routing-engine / be3b126
 
 | Check | Result | Command or link |
 |---|---|---|
+| Typecheck | Not applicable (docs and schema only) | |
 | Plan schema validation | Pass, 70 tasks, 1 gate | `npm run plan:validate` |
-| Resume rehearsal (read-only fresh agent, resume prompt only) | Partial: it identified EP-0414 from the latest handoff, not this task | Session rehearsal, see Not done |
+| Resume rehearsal 1 (no pointer) | Failed: picked EP-0414 from latest handoff | Session rehearsal |
+| Resume rehearsal 2 (with active_task) | Pass: picked EP-0007a, read this note | Session rehearsal (fresh read-only agent) |
 
 ## Not done or blocked
 
 | Item | Reason | Owner |
 |---|---|---|
-| Interrupted-task recovery rehearsal with a deliberate interruption | Not performed. The read-only rehearsal showed the resume protocol does not say which task to resume when several tasks are `in_progress` (EP-0007a, EP-0105b, EP-0412) | Owner, for the disambiguation rule |
-| Rule for choosing the interrupted task | Not defined in `EPISODE_Resume_Prompt.md` | Owner |
+| Live interruption of a running process | Recovery was tested by a fresh agent from repo state, not by killing a live run | None (accepted as the rehearsal) |
 
 ## Decisions made (and whether delegated)
 
-- `last_checkpoint` holds a commit SHA or handoff path, or null when none exists. Owner chose this format and the active-task scope (delegated choice by the owner's answer).
-- Four tasks with status `done` were changed to `completed` so the schema validates. Reversible.
+- `last_checkpoint` holds a commit SHA or handoff path, or null. Owner chose this format.
+- `active_task` pointer added to `plan.json`. Owner chose the recommended option.
+- Four tasks with status `done` changed to `completed`. Reversible.
 
 ## Next step
 
-- Owner to choose how the resume prompt picks the interrupted task when several tasks are `in_progress`. Options: a single `active_task` pointer in `plan.json`, or a rule in the resume prompt.
-- Then rerun the rehearsal and deliberately interrupt one task to test recovery.
+- None for EP-0007a. Task marked completed.

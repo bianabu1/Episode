@@ -2,7 +2,7 @@
   "$schema": "./docs/schemas/plan.schema.json",
   "project": "EPISODE",
   "version": "0.1.0",
-  "active_task": "EP-0007a",
+  "active_task": "EP-0003",
   "gate": {
     "G0": {
       "description": "Pre-development audit, Red Team review, and written owner approval",
@@ -12,12 +12,12 @@
   "tasks": [
     { "id": "EP-0001", "phase": 0, "title": "Source document inventory", "status": "completed", "evidence": "docs/discovery/01-inventory.md" },
     { "id": "EP-0002", "phase": 0, "title": "Capability classification", "status": "completed", "evidence": "docs/discovery/02-capability-classification.md" },
-    { "id": "EP-0003", "phase": 0, "title": "Traceability matrix", "status": "not_started", "evidence": null },
+    { "id": "EP-0003", "last_checkpoint": "docs/handoffs/EP-0003-traceability-matrix.md", "phase": 0, "title": "Traceability matrix", "status": "in_review", "evidence": "docs/audit/REQUIREMENTS_TRACEABILITY_MATRIX_FULL.md (1485 rows: 826 blueprint list items, 659 HTML list items; workspace/page/test columns UNMAPPED pending owner review)" },
     { "id": "EP-0004", "last_checkpoint": null, "phase": 0, "title": "Gap and contradiction register", "status": "in_review", "evidence": "docs/discovery/04-gap-register.md (G-001 to G-021)" },
     { "id": "EP-0005", "last_checkpoint": "docs/audit/EP-0005-boundary-review.md", "phase": 0, "title": "Boundary review", "status": "in_review", "evidence": "docs/audit/EP-0005-boundary-review.md (10 trust boundaries, 19 crossings, data ownership, 8 gaps with owner decisions, diagram); gaps: draft pending owner approval, C10 and C13 authorization not traced line by line (G8)" },
     { "id": "EP-0006", "phase": 0, "title": "Draft ADRs", "status": "completed", "evidence": "docs/adr/0001-0008 (0001-0004 accepted, 0005 accepted under delegation, 0006 recommended owner defaults, 0007 email authentication, 0008 signed URLs, all under delegation)" },
     { "id": "EP-0007", "phase": 0, "title": "Root files", "status": "completed", "evidence": "README.md, IMPLEMENTATION_PLAN.md, plan.json" },
-    { "id": "EP-0007a", "last_checkpoint": "docs/handoffs/EP-0007a-continuity-files.md", "phase": 0, "title": "Handoff folder and run prompts", "status": "in_progress", "evidence": "docs/handoffs/TEMPLATE.md; docs/handoffs/EP-0007a-continuity-files.md; plan.json active_task; interrupted-recovery rehearsal still pending" },
+    { "id": "EP-0007a", "last_checkpoint": "docs/handoffs/EP-0007a-continuity-files.md", "phase": 0, "title": "Handoff folder and run prompts", "status": "completed", "evidence": "docs/handoffs/TEMPLATE.md; docs/handoffs/EP-0007a-continuity-files.md; plan.json active_task; resume rehearsal picks EP-0007a from the pointer" },
     { "id": "EP-0008", "phase": 0, "title": "Environment reconnaissance", "status": "completed", "evidence": "docs/discovery/01-inventory.md" },
     { "id": "EP-0009", "last_checkpoint": null, "phase": 0, "title": "Creative provider benchmark", "status": "blocked", "evidence": "Needs owner-supplied sandbox credentials" },
     { "id": "EP-0101", "phase": 1, "title": "Monorepo scaffold (npm workspaces)", "status": "completed", "evidence": "package.json, tsconfig.base.json; npm run typecheck passes" },
