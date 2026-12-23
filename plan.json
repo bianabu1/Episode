@@ -2,7 +2,7 @@
   "$schema": "./docs/schemas/plan.schema.json",
   "project": "EPISODE",
   "version": "0.1.0",
-  "active_task": "EP-0003",
+  "active_task": null,
   "gate": {
     "G0": {
       "description": "Pre-development audit, Red Team review, and written owner approval",
@@ -25,7 +25,7 @@
     { "id": "EP-0103", "phase": 1, "title": "API health endpoints", "status": "completed", "evidence": "apps/api/test/health.test.ts; live check on port 3917 returned ok/200" },
     { "id": "EP-0104", "last_checkpoint": null, "phase": 1, "title": "CI workflow", "status": "in_review", "evidence": ".github/workflows/ci.yml (not yet run on GitHub)" },
     { "id": "EP-0105", "phase": 1, "title": "Permission matrix", "status": "completed", "evidence": "packages/permissions; docs/adr/0005-permission-matrix.md accepted under delegation" },
-    { "id": "EP-0105b", "last_checkpoint": null, "phase": 1, "title": "Frontend shell (Build Guide EP-0105; see G-026)", "status": "in_progress", "evidence": "apps/web: four route surfaces, proxy.ts guard, typed api-client; npm run build passes; 0 prod audit vulnerabilities; docs/adr/0014. Browser smoke test (EP-0109) not yet run" },
+    { "id": "EP-0105b", "last_checkpoint": "docs/handoffs/EP-0105b-frontend-shell.md", "phase": 1, "title": "Frontend shell (Build Guide EP-0105; see G-026)", "status": "completed", "evidence": "apps/web: four route groups with separate layouts, proxy.ts guard, typed api-client, src/shell/nav.ts per-surface nav; npm run typecheck and npm run build pass; npm run test:e2e 8/8 pass (unauthenticated redirects for studio admin, platform admin, client); docs/adr/0014" },
     { "id": "EP-0105a", "phase": 1, "title": "Design token pipeline", "status": "completed", "evidence": "design/tokens/*.json; packages/design-tokens (generate, check, cli, 4 unit tests); npm run tokens:build and tokens:check pass; docs/adr/0014" },
     { "id": "EP-0106", "phase": 1, "title": "CI stages (typecheck, plan validation, tokens, unit tests with coverage, audit, e2e, secret scan)", "status": "completed", "evidence": ".github/workflows/ci.yml: verify and e2e jobs plus gitleaks secrets job; locally: npm run typecheck, plan:validate, tokens:check, vitest --coverage (58 tests, 95% statements), npm audit --omit=dev 0 vulnerabilities. Remote GitHub run not yet executed (no remote)" },
     { "id": "EP-0109", "phase": 1, "title": "Browser smoke test", "status": "completed", "evidence": "apps/web/e2e/smoke.spec.ts: 3 Playwright tests pass against production build (home renders with tokens; /admin and /platform redirect to login preserving path)" },
