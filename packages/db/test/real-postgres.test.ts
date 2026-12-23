@@ -231,6 +231,18 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
     ]);
   });
 
+  it('lets only the application role execute the identity lifecycle functions (EP-0209, EP-0210)', async () => {
+    const fns = ['transfer_ownership(text,uuid,uuid)', 'accept_terms(text,text)', 'terms_accepted(text,text)'];
+    const { rows } = await client.query<{ fn: string; auth: boolean; app: boolean }>(
+      `SELECT fn,
+              has_function_privilege('episode_auth', fn, 'EXECUTE') AS auth,
+              has_function_privilege('episode_app', fn, 'EXECUTE') AS app
+       FROM unnest($1::text[]) AS f(fn)`,
+      [fns],
+    );
+    expect(rows).toEqual(fns.map((fn) => ({ fn, auth: false, app: true })));
+  });
+
   it('refuses a superuser connection and accepts a least-privilege login role (RT-0007 guard)', async () => {
     await expect(assertLeastPrivilegeConnection(client)).rejects.toThrow(/superuser or bypasses RLS/);
 
