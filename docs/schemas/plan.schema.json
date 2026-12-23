@@ -27,12 +27,20 @@
           "phase": { "type": "integer", "minimum": 0, "maximum": 13 },
           "title": { "type": "string" },
           "status": { "enum": ["not_started", "in_progress", "blocked", "in_review", "completed", "cancelled"] },
-          "evidence": { "type": ["string", "null"] }
+          "evidence": { "type": ["string", "null"] },
+          "last_checkpoint": {
+            "type": ["string", "null"],
+            "description": "Commit SHA or handoff note path recording the last verified state. Required for active tasks."
+          }
         },
         "allOf": [
           {
             "if": { "properties": { "status": { "const": "completed" } } },
             "then": { "properties": { "evidence": { "type": "string", "minLength": 1 } } }
+          },
+          {
+            "if": { "properties": { "status": { "enum": ["in_progress", "in_review", "blocked"] } }, "required": ["status"] },
+            "then": { "required": ["last_checkpoint"] }
           }
         ]
       }
