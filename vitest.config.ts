@@ -6,6 +6,8 @@ export default defineConfig({
   test: {
     include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'],
     environment: 'node',
+    // The suite runs many PGlite databases in parallel; the 5 s default is too tight under that load.
+    testTimeout: 30_000,
     // Each test file replays every migration into a fresh PGlite database; under coverage
     // instrumentation that setup exceeds the 10 s default.
     hookTimeout: 60_000,
