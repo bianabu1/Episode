@@ -14,12 +14,12 @@ Status: Phase 0 in review. The plan is gated (see [plan.json](plan.json)).
 |----|------|--------|
 | EP-0001 | Source document inventory | Completed |
 | EP-0002 | Capability classification | Completed |
-| EP-0003 | Traceability matrix | In progress |
+| EP-0003 | Traceability matrix | In review |
 | EP-0004 | Gap and contradiction register | In review |
-| EP-0005 | Boundary review | Not started |
+| EP-0005 | Boundary review | In review |
 | EP-0006 | Draft ADRs ([0001](docs/adr/0001-application-framework.md) to [0008](docs/adr/0008-signed-url-policy.md)) | Completed (0005 to 0008 under owner delegation) |
-| EP-0007 | Root files | In review |
-| EP-0007a | Handoff folder and run prompts | In review |
+| EP-0007 | Root files | Completed |
+| EP-0007a | Handoff folder and run prompts | Completed |
 | EP-0008 | Environment reconnaissance | Completed |
 | EP-0009 | Creative provider benchmark | Blocked: needs owner-supplied sandbox credentials |
 
