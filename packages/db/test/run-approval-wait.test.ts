@@ -41,6 +41,7 @@ describe('run waits for approval (EP-0508 with EP-0509)', () => {
     const identity = (await db.query<{ id: string }>("INSERT INTO platform_identities (email, role) VALUES ('wait-owner@episode.test', 'platform_owner') RETURNING id")).rows[0]!.id;
     platformOwnerToken = randomBytes(32).toString('hex');
     await db.query("INSERT INTO platform_sessions (token_hash, identity_id, expires_at, reauthenticated_at) VALUES ($1, $2, now() + interval '4 hours', now())", [platformOwnerToken, identity]);
+    await db.query("SELECT record_eval_score($1, 'publisher', 1, 'adversarial', 5, 5)", [platformOwnerToken]);
     await db.query('SELECT publish_agent_version($1, $2, $3)', [platformOwnerToken, 'publisher', 1]);
   });
 

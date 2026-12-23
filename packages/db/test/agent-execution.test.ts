@@ -77,6 +77,7 @@ describe('agent execution records, replay and cost limits (EP-0509)', () => {
         contract.cost_limit_micros, contract.escalation_rule,
       ],
     );
+    await db.query("SELECT record_eval_score($1, 'brief_writer', 1, 'adversarial', 5, 5)", [platformOwnerToken]);
     await db.query('SELECT publish_agent_version($1, $2, $3)', [platformOwnerToken, contract.agent_id, contract.version]);
   };
   const start = async () =>

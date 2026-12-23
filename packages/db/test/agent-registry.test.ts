@@ -77,6 +77,7 @@ describe('agent registry contract (EP-0501, EP-0501a)', () => {
 
   it('refuses to publish a draft with missing contract fields, and names them', async () => {
     await draft({ cost_limit_micros: null, escalation_rule: null });
+    await db.query("SELECT record_eval_score($1, 'brief_writer', 1, 'adversarial', 5, 5)", [ownerToken]);
     await expect(db.query('SELECT publish_agent_version($1, $2, $3)', [ownerToken, 'brief_writer', 1])).rejects.toThrow(
       /cost_limit_micros, escalation_rule/,
     );
@@ -94,6 +95,7 @@ describe('agent registry contract (EP-0501, EP-0501a)', () => {
 
   it('publishes a complete contract for a platform owner, then refuses any change or removal', async () => {
     await draft();
+    await db.query("SELECT record_eval_score($1, 'brief_writer', 1, 'adversarial', 5, 5)", [ownerToken]);
     await db.query('SELECT publish_agent_version($1, $2, $3)', [ownerToken, 'brief_writer', 1]);
 
     await expect(db.query("UPDATE agent_versions SET permission_scope = 'everything'")).rejects.toThrow(/immutable/);
@@ -106,8 +108,10 @@ describe('agent registry contract (EP-0501, EP-0501a)', () => {
 
   it('lets a new version be published alongside an existing one, without touching it', async () => {
     await draft();
+    await db.query("SELECT record_eval_score($1, 'brief_writer', 1, 'adversarial', 5, 5)", [ownerToken]);
     await db.query('SELECT publish_agent_version($1, $2, $3)', [ownerToken, 'brief_writer', 1]);
     await draft({ permission_scope: 'brief:read,brief:write' }, 2);
+    await db.query("SELECT record_eval_score($1, 'brief_writer', 2, 'adversarial', 5, 5)", [ownerToken]);
     await db.query('SELECT publish_agent_version($1, $2, $3)', [ownerToken, 'brief_writer', 2]);
 
     const versions = await db.query<{ version: number; status: string }>(
