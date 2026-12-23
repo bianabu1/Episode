@@ -124,12 +124,24 @@ export function dataTermsReason(
   return entry.dataTermsVerified === true ? null : 'data_terms_unverified';
 }
 
+// Shared hard filters, used by routing and by the fallback chain so both apply the same policy.
+export function statusReason(entry: Pick<ModelEntry, 'status'>): RejectReason | null {
+  return entry.status === 'active' ? null : 'status_not_active';
+}
+
+// Missing region data means the model is not approved for it, so a named region fails closed.
+export function regionReason(entry: Pick<ModelEntry, 'regions'>, region: string | undefined): RejectReason | null {
+  if (region === undefined) return null;
+  return (entry.regions ?? []).includes(region) ? null : 'region_not_allowed';
+}
+
 // Limit checks are written so that NaN fails closed: a value must be provably within the limit.
 function checkEligibility(entry: ModelEntry, task: RoutingTask, units: number): RejectReason | null {
-  if (entry.status !== 'active') return 'status_not_active';
+  const status = statusReason(entry);
+  if (status) return status;
   if ((task.excludedProviderIds ?? []).includes(entry.providerId)) return 'provider_excluded';
-  // Missing region data means the model is not approved for it, so a named region fails closed.
-  if (task.region !== undefined && !(entry.regions ?? []).includes(task.region)) return 'region_not_allowed';
+  const region = regionReason(entry, task.region);
+  if (region) return region;
   const dataReason = dataTermsReason(entry, task.customerData);
   if (dataReason) return dataReason;
   const capabilityReason = missingRequirement(entry, [task.capability, ...(task.requiredCapabilities ?? [])]);

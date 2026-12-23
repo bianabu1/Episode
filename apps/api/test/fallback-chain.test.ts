@@ -25,7 +25,7 @@ function candidate(
   overrides: Partial<Pick<FallbackCandidate, 'lookup'>> & { capabilities?: CapabilityClaim[] } = {},
 ): FallbackCandidate {
   return {
-    entry: { providerId, modelId: 'm', pricePerUnitUsdCents: 10, capabilities: overrides.capabilities ?? VIDEO, dataTermsVerified: true },
+    entry: { providerId, modelId: 'm', pricePerUnitUsdCents: 10, capabilities: overrides.capabilities ?? VIDEO, dataTermsVerified: true, status: 'active', regions: ['eu'] },
     submit,
     lookup: overrides.lookup ?? (async () => null),
   };
@@ -61,6 +61,43 @@ describe('runWithFallback', () => {
     expect(record.extraCostUsdCents).toBe(10);
   });
 
+  it('skips a disabled or off-region fallback provider, as routing does (RT-0022)', async () => {
+    const submitted: string[] = [];
+    const recording = (providerId: string): FallbackCandidate['submit'] => async () => {
+      submitted.push(providerId);
+      return { jobId: `${providerId}-1` };
+    };
+    const withEntry = (base: FallbackCandidate, entry: Partial<FallbackCandidate['entry']>): FallbackCandidate => ({
+      ...base,
+      entry: { ...base.entry, ...entry },
+    });
+    const primary = candidate('p', async () => {
+      throw providerError('unavailable', 'retryable');
+    });
+    const disabled = withEntry(candidate('d', recording('d')), { status: 'disabled' });
+    const offRegion = withEntry(candidate('r', recording('r')), { regions: ['us'] });
+    const approved = candidate('b', recording('b'));
+
+    const record = await runWithFallback({
+      taskType: 'video',
+      request,
+      requiredCapabilities: ['video_generation'],
+      estimatedUnits: 1,
+      region: 'eu',
+      chain: [primary, disabled, offRegion, approved],
+      policies: new Map([['video', policy]]),
+      random: () => 0,
+      sleep: async () => {},
+    });
+
+    expect(submitted).toEqual(['b']);
+    expect(record.skipped).toEqual([
+      { modelKey: 'd/m', reason: 'status_not_active' },
+      { modelKey: 'r/m', reason: 'region_not_allowed' },
+    ]);
+    expect(record.result).toMatchObject({ status: 'succeeded', providerId: 'b' });
+  });
+
   it('never sends customer data to a fallback provider whose data terms are unverified', async () => {
     let unverifiedSubmits = 0;
     const primary = candidate('a', async () => {
@@ -71,7 +108,7 @@ describe('runWithFallback', () => {
         unverifiedSubmits += 1;
         return { jobId: 'b-1' };
       }),
-      entry: { providerId: 'b', modelId: 'm', pricePerUnitUsdCents: 10, capabilities: VIDEO, dataTermsVerified: false },
+      entry: { providerId: 'b', modelId: 'm', pricePerUnitUsdCents: 10, capabilities: VIDEO, dataTermsVerified: false, status: 'active', regions: ['eu'] },
     };
 
     const record = await run([primary, unverified]);

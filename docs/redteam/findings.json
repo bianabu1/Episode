@@ -326,6 +326,86 @@
       "status": "open",
       "exception": null,
       "retest": null
+    },
+    {
+      "id": "RT-0020",
+      "gate": "G2-phase-4",
+      "target": "database/migrations/0024_webhook_event_dedupe.sql (claim_webhook_event, release_webhook_event)",
+      "category": "authz",
+      "description": "Both webhook claim functions were executable by PUBLIC, so any database role, including the authentication role, could release a claim.",
+      "evidence": "Independent Gate 2 review (security-review, Phase 3-4 scope): only GRANT EXECUTE TO episode_app was present. Fixed in 0027 with REVOKE FROM PUBLIC; packages/db/test/real-postgres.test.ts asserts episode_auth has no EXECUTE and episode_app has it.",
+      "impact": "A non-application role could delete a claim and let a captured signed event apply again, if the job transition is still legal.",
+      "likelihood": "low",
+      "severity": "low",
+      "proposed_fix": "Revoke EXECUTE from PUBLIC and grant only to episode_app (migration 0027).",
+      "required_tests": ["packages/db/test/real-postgres.test.ts: webhook claim function privileges"],
+      "owner": "episode-dev",
+      "status": "closed",
+      "exception": null,
+      "retest": {
+        "passed": true,
+        "by": "security-review (independent retest, read-only, 2026-12-23): 0027 revokes PUBLIC execute; no other grant re-adds it",
+        "date": "2026-12-23"
+      }
+    },
+    {
+      "id": "RT-0021",
+      "gate": "G2-phase-4",
+      "target": "database/migrations/0026_break_glass_alerts.sql (platform_request_break_glass)",
+      "category": "misconfiguration",
+      "description": "The break-glass alert insert ran without setting the tenant context, so it only succeeded when the function owner bypasses row-level security.",
+      "evidence": "Independent Gate 2 review. Fixed in 0027 by setting app.org_id before the insert. The wider dependency on a bypassing owner is tracked separately as RT-0023.",
+      "impact": "With a non-bypass owner, every emergency grant would fail closed and no tenant alert would be written.",
+      "likelihood": "low",
+      "severity": "low",
+      "proposed_fix": "Set the tenant context before the alert insert (done in 0027).",
+      "required_tests": ["packages/db/test/db.test.ts: break-glass alert (existing)"],
+      "owner": "episode-dev",
+      "status": "closed",
+      "exception": null,
+      "retest": {
+        "passed": true,
+        "by": "security-review (independent retest, read-only, 2026-12-23): 0027 sets app.org_id before the insert and keeps the 0026 checks",
+        "date": "2026-12-23"
+      }
+    },
+    {
+      "id": "RT-0022",
+      "gate": "G2-phase-4",
+      "target": "apps/api/src/providers/fallback-chain.ts (runWithFallback candidate loop)",
+      "category": "authz",
+      "description": "The fallback chain checked capabilities and data terms only. It did not check model status or region, so a disabled model or one not approved for the task region could receive a request.",
+      "evidence": "Independent Gate 2 review. Fixed: statusReason and regionReason are shared with routing.ts and applied in the fallback loop before any submit. apps/api/test/fallback-chain.test.ts: disabled and off-region candidates are skipped, and the submit is called only for the approved model.",
+      "impact": "Customer data could reach a provider that routing policy excludes. The chain has no non-test caller yet, so this is latent.",
+      "likelihood": "low",
+      "severity": "low",
+      "proposed_fix": "Apply the same hard filters in both routing and fallback (done).",
+      "required_tests": ["apps/api/test/fallback-chain.test.ts: disabled and off-region fallback skipped"],
+      "owner": "episode-dev",
+      "status": "closed",
+      "exception": null,
+      "retest": {
+        "passed": true,
+        "by": "security-review (independent retest, read-only, 2026-12-23): checks at fallback-chain.ts:179-187 precede submit; test fails without the fix",
+        "date": "2026-12-23"
+      }
+    },
+    {
+      "id": "RT-0023",
+      "gate": "G2-phase-4",
+      "target": "database/migrations (every SECURITY DEFINER function that reads tenant tables, for example platform_request_break_glass and its organizations existence check)",
+      "category": "misconfiguration",
+      "description": "Security-definer functions depend on an owner that bypasses row-level security for cross-tenant reads. A non-bypass owner fails closed (for example, the organizations existence check in break-glass returns unknown organization).",
+      "evidence": "Real-PostgreSQL test with a NOBYPASSRLS owner (packages/db/test/real-postgres.test.ts, removed after it failed at the organization check). ADR 0015 already records this as a requirement to verify during EP-0204.",
+      "impact": "The deployment must use a bypassing owner for these functions. If the owner is changed to a non-bypass role, these functions stop working. No access is granted by the failure.",
+      "likelihood": "medium",
+      "severity": "medium",
+      "proposed_fix": "Architecture decision (ADR 0015 follow-up): run security-definer functions as a non-bypass owner and set the tenant context before every cross-tenant read, or keep the bypassing owner and document it as a deployment requirement. Owner decision on scope.",
+      "required_tests": ["packages/db/test/real-postgres.test.ts: break-glass and other cross-tenant functions with the chosen owner design"],
+      "owner": "episode-dev",
+      "status": "open",
+      "exception": null,
+      "retest": null
     }
   ]
 }

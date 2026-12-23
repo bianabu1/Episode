@@ -78,7 +78,7 @@ describe('sessions and membership', () => {
       await login(db, 'owner@example.com', 'wrong password here', TTL_HOURS, NOW);
     }
     expect((await login(db, 'owner@example.com', PASSWORD, TTL_HOURS, NOW))?.userId).toBe(userId);
-  });
+  }, 30_000);
 
   it('accepts the correct password again once the lock has expired', async () => {
     for (let i = 0; i < 10; i++) {

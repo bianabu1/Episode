@@ -7,7 +7,7 @@ import pg from 'pg';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { migrate, MIGRATIONS_DIR } from '../src/index.ts';
+import { assertLeastPrivilegeConnection, migrate, MIGRATIONS_DIR } from '../src/index.ts';
 
 // EP-0204: runs the migrations and the tenant-isolation check against a real PostgreSQL 16 server.
 // The server is a throwaway local instance started by this test, with a password that exists only
@@ -216,5 +216,33 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
     await expect(client.query('SELECT * FROM get_asset_version_for_download($1, $2, $3, $4)', [tokenP, orgQ, asset, version])).rejects.toMatchObject({
       code: expect.stringMatching(/^(42501|P0002)$/),
     });
+  });
+
+  it('lets only the application role execute the webhook claim functions (RT-0020)', async () => {
+    const { rows } = await client.query<{ fn: string; auth: boolean; app: boolean }>(
+      `SELECT fn,
+              has_function_privilege('episode_auth', fn, 'EXECUTE') AS auth,
+              has_function_privilege('episode_app', fn, 'EXECUTE') AS app
+       FROM (VALUES ('claim_webhook_event(text,text)'), ('release_webhook_event(text,text)')) AS f(fn)`,
+    );
+    expect(rows).toEqual([
+      { fn: 'claim_webhook_event(text,text)', auth: false, app: true },
+      { fn: 'release_webhook_event(text,text)', auth: false, app: true },
+    ]);
+  });
+
+  it('refuses a superuser connection and accepts a least-privilege login role (RT-0007 guard)', async () => {
+    await expect(assertLeastPrivilegeConnection(client)).rejects.toThrow(/superuser or bypasses RLS/);
+
+    const login = 'ep_login_least';
+    await client.query(`CREATE ROLE ${login} LOGIN PASSWORD 'ep-least-local-only' NOSUPERUSER NOBYPASSRLS`);
+    const limited = new pg.Client({ host: '127.0.0.1', port, user: login, password: 'ep-least-local-only', database: 'episode_test' });
+    await limited.connect();
+    try {
+      await expect(assertLeastPrivilegeConnection(limited)).resolves.toBeUndefined();
+    } finally {
+      await limited.end();
+      await client.query(`DROP ROLE IF EXISTS ${login}`);
+    }
   });
 });
