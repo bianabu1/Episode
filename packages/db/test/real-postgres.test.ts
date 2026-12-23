@@ -93,7 +93,7 @@ describe('tenant isolation on a real PostgreSQL server (EP-0204)', () => {
     await client.end();
     client = new pg.Client({ host: '127.0.0.1', port, user: SUPERUSER, password: SUPERUSER_PASSWORD, database: 'episode_test' });
     await client.connect();
-  }, 180_000);
+  }, 300_000);
 
   afterAll(async () => {
     await client?.end().catch(() => undefined);
