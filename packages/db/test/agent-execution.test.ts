@@ -183,4 +183,22 @@ describe('agent execution records, replay and cost limits (EP-0509)', () => {
     expect(summary.rows).toEqual([{ agent_id: 'brief_writer', run_count: 2, total_cost_micros: 1450, escalated_runs: 1 }]);
     await expect(db.query('SELECT * FROM agent_cost_summary($1, $2)', [viewerToken, org])).rejects.toMatchObject({ code: '42501' });
   });
+
+  it('sweeps only overdue running runs, escalates them, and is limited to platform owners', async () => {
+    await publish();
+    const overdue = await start();
+    const current = await start();
+    await db.query("UPDATE agent_task_runs SET started_at = now() - interval '1 day' WHERE id = $1", [overdue]);
+
+    await expect(db.query('SELECT sweep_timed_out_runs($1)', [writerToken])).rejects.toMatchObject({ code: '42501' });
+    const swept = await db.query<{ sweep_timed_out_runs: number }>('SELECT sweep_timed_out_runs($1) AS sweep_timed_out_runs', [platformOwnerToken]);
+    expect(swept.rows[0]!.sweep_timed_out_runs).toBe(1);
+
+    const states = await db.query<{ id: string; status: string; stop_reason: string | null; escalated: boolean }>(
+      'SELECT id, status, stop_reason, escalated FROM agent_task_runs ORDER BY started_at',
+    );
+    const byId = Object.fromEntries(states.rows.map((r) => [r.id, r]));
+    expect(byId[overdue]).toEqual({ id: overdue, status: 'failed', stop_reason: 'timeout', escalated: true });
+    expect(byId[current]).toEqual({ id: current, status: 'running', stop_reason: null, escalated: false });
+  });
 });
