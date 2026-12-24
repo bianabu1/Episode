@@ -17,6 +17,11 @@ Document precedence: `blueprint.md` (v1.3) > `EPISODE_Build_Guide.md` > `EPISODE
 - [docs/discovery/](docs/discovery/): inventory, capabilities, gaps
 - [docs/adr/](docs/adr/): architecture decisions (all currently Proposed)
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and [plan.json](plan.json): task status
+- [docs/review-packs/](docs/review-packs/): prepared human-gate review packs (not approved; sign-off blocks are blank)
+- [docs/design/](docs/design/): mail sender and MFA design options (owner decisions still open)
+- [docs/handoffs/phase4-exit-checklist.md](docs/handoffs/phase4-exit-checklist.md): what the owed EP-0408 live provider run needs
+
+Recent offline modules, all with tests and no live provider or payment calls: the publish queue (migration 0052), the agent run loop (`apps/api/src/agents/run-loop.ts`), the guide composer (`apps/api/src/guide/composer.ts`), platform finance inputs (`apps/api/src/billing/platform-finance.ts`), and a finance data source for the web screens (`apps/web/src/data/`). Most other web screens still use stub data.
 
 ## Quickstart
 
