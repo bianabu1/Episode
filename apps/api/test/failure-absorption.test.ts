@@ -8,7 +8,7 @@ import { type AbsorptionRule, type FailureClass, classifyFailure, failureCostRep
 const fixtureMatrix = requireMatrix({
   provider: { credits: 'release_all', costBearer: 'platform' },
   platform: { credits: 'release_all', costBearer: 'platform' },
-  quality_rejection: { credits: 'charge_actual', costBearer: 'customer' },
+  quality_rejection: { credits: 'release_all', costBearer: 'platform' },
   customer_requested: { credits: 'charge_actual', costBearer: 'customer' },
   invalid_input: { credits: 'charge_estimate', costBearer: 'customer' },
 });
@@ -53,14 +53,14 @@ describe('failure classification and absorption (EP-0911)', () => {
     });
   });
 
-  it('charges the actual cost of a quality rejection, and releases the rest of the reservation', () => {
+  it('releases a quality rejection in full, and the platform absorbs the provider cost, as ADR 0010 decides', () => {
     const settled = settleFailure(event({ kind: 'content_rejected' }), fixtureMatrix);
-    expect(settled).toMatchObject({ failureClass: 'quality_rejection', chargedCredits: 30, releasedCredits: 10, unrecoveredCredits: 0 });
+    expect(settled).toMatchObject({ failureClass: 'quality_rejection', chargedCredits: 0, releasedCredits: 40, unrecoveredCredits: 30 });
   });
 
   it('charges the reserved estimate for invalid input, and never charges more than the reservation', () => {
     expect(settleFailure(event({ kind: 'invalid_request' }), fixtureMatrix)).toMatchObject({ chargedCredits: 40, releasedCredits: 0 });
-    expect(settleFailure(event({ kind: 'content_rejected', actualCredits: 55 }), fixtureMatrix)).toMatchObject({
+    expect(settleFailure(event({ kind: 'invalid_request', actualCredits: 55 }), fixtureMatrix)).toMatchObject({
       chargedCredits: 40,
       releasedCredits: 0,
       unrecoveredCredits: 15,
