@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Connection, describeForLog, evaluateConnection } from '../src/integrations/oauth.ts';
 import { type PlatformPort, type PostDraft, type PlatformRules, publishPost } from '../src/publishing/publish.ts';
+import { standardLifecycleTemplate } from '../src/workflows/templates.ts';
 
 // EP-0801 and EP-0802: an expired or revoked token blocks publishing; a missing approval, an API rejection, a duplicate and
 // a timeout after submission are each handled; a post is never duplicated.
@@ -118,5 +119,20 @@ describe('publishing pipeline (EP-0802)', () => {
   it('refuses a caption over the platform limit and a video over its length', async () => {
     expect(await run({ post: { ...post, caption: 'x'.repeat(101) } })).toMatchObject({ status: 'not_published', submissions: 0 });
     expect(await run({ post: { ...post, videoSeconds: 61 } })).toMatchObject({ reason: 'video is 61s; the limit is 60s' });
+  });
+
+  it('waits for the workflow gates to pass on this asset version before publishing (EP-0709)', async () => {
+    const definition = standardLifecycleTemplate();
+    const gated = { definition, deliveryNodeId: 'publishing', assetVersion: 'v1' };
+    const p = platform([{ kind: 'accepted', platformPostId: 'pp-9' }]);
+    const decisions = [
+      { nodeId: 'quality', assetVersion: 'v1', outcome: 'pass' as const, decidedBy: 'qa' },
+    ];
+    const blocked = await run({ platform: p, gates: { ...gated, decisions } });
+    expect(blocked).toEqual({ status: 'not_published', reason: 'gates not passed: art_review', submissions: 0 });
+    expect(p.submits).toBe(0);
+
+    const passed = await run({ platform: p, gates: { ...gated, decisions: [...decisions, { nodeId: 'art_review', assetVersion: 'v1', outcome: 'pass', decidedBy: 'art-director' }] } });
+    expect(passed).toEqual({ status: 'published', platformPostId: 'pp-9', submissions: 1 });
   });
 });

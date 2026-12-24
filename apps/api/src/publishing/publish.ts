@@ -3,6 +3,8 @@
 // submission is an unknown outcome: the pipeline reconciles with the platform before it retries, so a post is never duplicated.
 
 import { type Connection, publishingAllowed } from '../integrations/oauth.ts';
+import { type WorkflowDefinition } from '../workflows/definition.ts';
+import { type GateDecision, deliveryBlockers } from '../workflows/gates.ts';
 
 export interface PlatformRules {
   maxCaptionChars: number;
@@ -49,8 +51,14 @@ export async function publishPost(input: {
   now: Date;
   platform: PlatformPort;
   idempotencyKey: string;
+  // Optional: the workflow whose gates must have passed for this asset version before delivery (EP-0709).
+  gates?: { definition: WorkflowDefinition; deliveryNodeId: string; decisions: readonly GateDecision[]; assetVersion: string };
 }): Promise<PublishResult> {
   if (!input.post.approved) return { status: 'not_published', reason: 'post is not approved', submissions: 0 };
+  if (input.gates) {
+    const blockers = deliveryBlockers(input.gates.definition, input.gates.deliveryNodeId, input.gates.decisions, input.gates.assetVersion);
+    if (blockers.length > 0) return { status: 'not_published', reason: `gates not passed: ${blockers.join(', ')}`, submissions: 0 };
+  }
   const problems = validatePost(input.post, input.rules);
   if (problems.length > 0) return { status: 'not_published', reason: problems.join('; '), submissions: 0 };
   const connection = publishingAllowed(input.connection, input.now, input.post.requiredScopes);
