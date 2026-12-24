@@ -8,6 +8,8 @@ export type PlanTaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'c
 export interface PlannedTask {
   id: string;
   dependsOn: string[];
+  // A task that needs a human approval (EP-0508) does not start until the approval is recorded.
+  requiresApproval?: boolean;
 }
 
 export type PlanCheck = { ok: true } | { ok: false; reason: 'unknown_dependency' | 'circular_dependency'; detail: string[] };
@@ -54,8 +56,9 @@ export interface Advance {
 }
 
 // Decides what happens next for each task. Only tasks that are pending are considered; a running task
-// is never started again.
-export function advance(tasks: PlannedTask[], statuses: ReadonlyMap<string, PlanTaskStatus>): Advance {
+// is never started again. When approvals are given, a ready task that needs approval is held back until
+// its id is in the approved set, and it is reported by awaitingApproval rather than started.
+export function advance(tasks: PlannedTask[], statuses: ReadonlyMap<string, PlanTaskStatus>, approvals?: ReadonlySet<string>): Advance {
   const result: Advance = { start: [], escalate: [], waiting: [] };
   for (const task of tasks) {
     if (statuses.get(task.id) !== 'pending') continue;
@@ -63,10 +66,24 @@ export function advance(tasks: PlannedTask[], statuses: ReadonlyMap<string, Plan
     if (depStatuses.some((s) => s === 'failed' || s === 'cancelled')) {
       result.escalate.push(task.id);
     } else if (depStatuses.every((s) => s === 'completed')) {
+      if (approvals && needsHold(task, approvals)) continue;
       result.start.push(task.id);
     } else {
       result.waiting.push(task.id);
     }
   }
   return result;
+}
+
+function needsHold(task: PlannedTask, approvals: ReadonlySet<string>): boolean {
+  return task.requiresApproval === true && !approvals.has(task.id);
+}
+
+// Ready tasks that need a human approval which has not been recorded yet.
+export function awaitingApproval(tasks: PlannedTask[], statuses: ReadonlyMap<string, PlanTaskStatus>, approvals: ReadonlySet<string>): string[] {
+  return tasks
+    .filter((task) => statuses.get(task.id) === 'pending')
+    .filter((task) => task.dependsOn.every((dep) => statuses.get(dep) === 'completed'))
+    .filter((task) => needsHold(task, approvals))
+    .map((task) => task.id);
 }
