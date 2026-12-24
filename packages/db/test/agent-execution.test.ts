@@ -154,4 +154,33 @@ describe('agent execution records, replay and cost limits (EP-0509)', () => {
     );
     expect(state.rows[0]).toEqual({ status: 'failed', stop_reason: 'timeout', escalated: true });
   });
+
+  it('redacts secret-looking keys at any depth, including inside arrays', async () => {
+    await publish();
+    const run = await start();
+    await record(run, 'tool_call', { tool: 'read_brief', request: { headers: { Authorization: 'Bearer x' } }, steps: [{ db_password: 'p' }, { ok: 1 }] }, 0);
+    const replay = await db.query<{ payload: Record<string, unknown> }>('SELECT payload FROM replay_agent_run($1, $2, $3) WHERE event_type = $4', [writerToken, org, run, 'tool_call']);
+    expect(replay.rows[0]!.payload).toEqual({
+      tool: 'read_brief',
+      request: { headers: { Authorization: '[redacted]' } },
+      steps: [{ db_password: '[redacted]' }, { ok: 1 }],
+    });
+  });
+
+  it('sums cost per agent for agency roles, and refuses client viewers', async () => {
+    await publish();
+    const first = await start();
+    await record(first, 'tool_call', { tool: 'read_brief' }, 100);
+    await record(first, 'output', {}, 150);
+    await db.query('SELECT finish_agent_run($1, $2, $3, $4)', [writerToken, org, first, 'completed']);
+    const second = await start();
+    await record(second, 'tool_call', { tool: 'read_brief' }, 1200);
+
+    const summary = await db.query<{ agent_id: string; run_count: number; total_cost_micros: number; escalated_runs: number }>(
+      'SELECT agent_id, run_count::int, total_cost_micros::int, escalated_runs::int FROM agent_cost_summary($1, $2)',
+      [writerToken, org],
+    );
+    expect(summary.rows).toEqual([{ agent_id: 'brief_writer', run_count: 2, total_cost_micros: 1450, escalated_runs: 1 }]);
+    await expect(db.query('SELECT * FROM agent_cost_summary($1, $2)', [viewerToken, org])).rejects.toMatchObject({ code: '42501' });
+  });
 });
