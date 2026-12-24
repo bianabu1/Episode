@@ -11,6 +11,6 @@ export function createFixtureFinanceSource(inputs: FinanceInputs): FinanceDataSo
   return { load: async () => inputs };
 }
 
-export function createApiFinanceSource(client: ApiClient): FinanceDataSource {
-  return { load: () => client.get<FinanceInputs>('/ops/finance') };
+export function createApiFinanceSource(client: ApiClient, period: string): FinanceDataSource {
+  return { load: () => client.get<FinanceInputs>(`/ops/finance?period=${encodeURIComponent(period)}`) };
 }

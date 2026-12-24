@@ -17,8 +17,8 @@ describe('finance data source (section 3 data layer)', () => {
       });
     }) as typeof fetch;
     const client = createApiClient({ baseUrl: 'http://api.test', timeoutMs: 1000, fetchImpl });
-    const inputs = await createApiFinanceSource(client).load();
-    expect(calls).toEqual(['http://api.test/ops/finance']);
+    const inputs = await createApiFinanceSource(client, '2026-11').load();
+    expect(calls).toEqual(['http://api.test/ops/finance?period=2026-11']);
     expect(inputs.finalizedTotalCents).toBe(5);
   });
 });
