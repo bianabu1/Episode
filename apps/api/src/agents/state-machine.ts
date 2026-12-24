@@ -1,6 +1,5 @@
-// Agent task state machine (EP-0503). Pure transition rules: the same edges will be enforced by the
-// database once execution records exist (EP-0509). Every attempt is logged, accepted or not, so an
-// illegal transition is visible rather than silently dropped.
+// Agent task state machine (EP-0503). Pure transition rules. The same edges are enforced in the database for each run
+// (migration 0053, agent_run_edge_allowed), so both must change together. Every attempt is logged, accepted or not.
 
 export const AGENT_STATES = [
   'REGISTERED',
