@@ -38,6 +38,16 @@ export function deliveryBlockers(
   const upstream = new Set(upstreamOf(definition, deliveryNodeId).map((n) => n.id));
   const gates = definition.nodes.filter((n) => upstream.has(n.id) && GATE_TYPES.has(n.type));
   return gates
-    .filter((gate) => !decisions.some((d) => d.nodeId === gate.id && d.assetVersion === assetVersion && d.outcome === 'pass'))
+    .filter((gate) => !passedFor(decisions, gate.id, assetVersion))
     .map((gate) => gate.id);
+}
+
+function passedFor(decisions: readonly GateDecision[], nodeId: string, assetVersion: string): boolean {
+  return decisions.some((d) => d.nodeId === nodeId && d.assetVersion === assetVersion && d.outcome === 'pass');
+}
+
+// The gate nodes that have passed for this asset version. The execution engine (EP-0702) uses this as its approval set,
+// so an approval-gated node can start only after its gate has passed for the same version.
+export function approvalsFor(definition: WorkflowDefinition, decisions: readonly GateDecision[], assetVersion: string): Set<string> {
+  return new Set(definition.nodes.filter((n) => GATE_TYPES.has(n.type) && passedFor(decisions, n.id, assetVersion)).map((n) => n.id));
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type WorkflowDefinition, type WorkflowNode } from '../src/workflows/definition.ts';
-import { type GateDecision, deliveryBlockers } from '../src/workflows/gates.ts';
+import { type GateDecision, approvalsFor, deliveryBlockers } from '../src/workflows/gates.ts';
 
 // EP-0709: a client-facing delivery is blocked by any upstream gate that did not pass this exact asset version.
 
@@ -39,6 +39,12 @@ describe('gate nodes block delivery (EP-0709)', () => {
 
   it('does not carry a pass over to an edited asset version', () => {
     expect(deliveryBlockers(definition, 'deliver', [pass('quality', 'v1'), pass('art', 'v1')], 'v2')).toEqual(['quality', 'art']);
+  });
+
+  it('lets only gates that passed for this version set the approvals the engine uses', () => {
+    const decisions = [pass('quality', 'v1'), { nodeId: 'art', assetVersion: 'v1', outcome: 'fail' as const, decidedBy: 'art-director' }];
+    expect([...approvalsFor(definition, decisions, 'v1')]).toEqual(['quality']);
+    expect([...approvalsFor(definition, [pass('quality', 'v1')], 'v2')]).toEqual([]);
   });
 
   it('treats a failed gate as blocking, and ignores gates that are not upstream of the delivery', () => {

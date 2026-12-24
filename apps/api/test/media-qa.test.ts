@@ -63,4 +63,11 @@ describe('media QA and library admission (EP-0605)', () => {
   it('blocks an asset with no provenance record, even when it passes and is approved', () => {
     expect(admitToLibrary({ ...base, provenanceRecorded: false })).toEqual({ status: 'blocked', reason: 'no provenance record' });
   });
+
+  it('refuses an approved asset whose three-layer gate quarantined it (EP-0611)', () => {
+    const quarantined = { outcome: 'quarantine' as const, reason: 'clipping', findings: [{ layer: 'technical' as const, check: 'clipping', severity: 'fail' as const, detail: 'clipping ratio 0.02' }] };
+    expect(admitToLibrary({ ...base, qualityDecision: quarantined })).toMatchObject({ status: 'rejected', regeneration: 'none' });
+    const regenerate = { outcome: 'regenerate' as const, findings: quarantined.findings };
+    expect(admitToLibrary({ ...base, qualityDecision: regenerate })).toMatchObject({ status: 'rejected', regeneration: 'regenerate' });
+  });
 });
