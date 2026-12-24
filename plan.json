@@ -193,7 +193,7 @@
     { "id": "EP-0012", "last_checkpoint": null, "phase": 13, "title": "Plan Red Team review (Gate 1)", "status": "not_started", "evidence": "Pack prepared for the Red Team lead: docs/review-packs/02-red-team-plan-gate1.md. Not scheduled; no plan has been approved" },
     { "id": "EP-0013", "last_checkpoint": null, "phase": 13, "title": "Correct gaps and re-audit", "status": "not_started", "evidence": "Pack prepared for the owner and auditor: docs/review-packs/03-gap-correction-and-reaudit.md. Not run" },
     { "id": "EP-0516", "last_checkpoint": null, "phase": 5, "title": "Red Team agent team", "status": "not_started", "evidence": "Design proposed, not accepted: docs/review-packs/06-red-team-agent-team-design.md. Not implemented" },
-    { "id": "EP-1218", "last_checkpoint": null, "phase": 12, "title": "Code Red Team before production", "status": "not_started", "evidence": null }
+    { "id": "EP-1218", "last_checkpoint": null, "phase": 12, "title": "Code Red Team before production", "status": "not_started", "evidence": "Pack prepared for the Red Team lead: docs/review-packs/04-red-team-before-production.md. Production is not approved" }
   ]
 
 }
