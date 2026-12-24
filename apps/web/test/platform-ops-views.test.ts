@@ -20,7 +20,7 @@ describe('Agent directory and monitor (EP-1104)', () => {
   it('flags a run whose cost is over its limit, and shows a published agent as published', () => {
     const view = buildAgentOpsView(
       [{ id: 'brief_writer', displayName: 'Brief Writer', department: 'creative', group: 'customer', version: 1, status: 'published' }],
-      [{ id: 'run-1', agentId: 'brief_writer', state: 'failed', costMicros: 1500, costLimitMicros: 1000, stopReason: 'cost_limit_exceeded' }],
+      [{ id: 'run-1', agentId: 'brief_writer', state: 'FAILED', costMicros: 1500, costLimitMicros: 1000, stopReason: 'cost_limit_exceeded' }],
     );
     expect(view.agents[0]!.published).toBe(true);
     expect(view.runs[0]).toMatchObject({ overLimit: true, costPercent: 100, stopReason: 'cost_limit_exceeded' });
