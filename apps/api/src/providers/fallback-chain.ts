@@ -33,7 +33,8 @@ export type FailureStop =
   | 'providers_exhausted'
   | 'attempts_exhausted'
   | 'non_fallback_error'
-  | 'outcome_unknown';
+  | 'outcome_unknown'
+  | 'preflight_refused';
 
 export type FallbackOutcome =
   | { status: 'succeeded'; jobId: string; providerId: string; modelId: string }
@@ -67,6 +68,8 @@ export interface FallbackInput {
   policies: ReadonlyMap<string, FallbackPolicy>;
   random: () => number;
   sleep: (ms: number) => Promise<void>;
+  // Runs before any provider is called. Returns a refusal reason to stop the chain, or null to proceed.
+  preflight?: (request: GenerationRequest) => Promise<string | null>;
 }
 
 type ProviderStep =
@@ -171,6 +174,11 @@ export async function runWithFallback(input: FallbackInput): Promise<FallbackRec
       return { done: 'stop', stop: 'non_fallback_error' };
     }
   };
+
+  if (input.preflight) {
+    const refusal = await input.preflight(input.request);
+    if (refusal !== null) return finish({ status: 'failed', stop: 'preflight_refused' });
+  }
 
   for (const candidate of input.chain) {
     const key = modelKey(candidate.entry);

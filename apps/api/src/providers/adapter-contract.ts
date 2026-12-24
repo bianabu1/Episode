@@ -56,6 +56,8 @@ export interface GenerationRequest {
   prompt: string;
   durationSeconds?: number;
   maxCostUsdCents?: number;
+  // Set when the generation depicts a person or a voice. Generation is refused without an active consent (EP-0612).
+  likeness?: { subjectId: string; kind: 'likeness' | 'voice'; scope: string };
 }
 
 export type JobStatus =
