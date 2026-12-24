@@ -114,7 +114,7 @@
     { "id": "EP-0706", "last_checkpoint": null, "phase": 7, "title": "Service scope and change requests (agency)", "status": "not_started", "evidence": null },
     { "id": "EP-0707", "last_checkpoint": null, "phase": 7, "title": "External collaborators", "status": "not_started", "evidence": null },
     { "id": "EP-0708", "last_checkpoint": null, "phase": 7, "title": "Collaboration notifications", "status": "not_started", "evidence": null },
-    { "id": "EP-0709", "last_checkpoint": null, "phase": 7, "title": "Quality and art-director gate nodes", "status": "not_started", "evidence": null },
+    { "id": "EP-0709", "last_checkpoint": null, "phase": 7, "title": "Quality and art-director gate nodes", "status": "in_review", "evidence": "apps/api/src/workflows/gates.ts (deliveryBlockers: every quality gate and art-director approval upstream of a delivery node must have passed for the same asset version, in definition order); apps/api/test/workflow-gates.test.ts (3 tests: blocked until both gates pass, a pass does not carry to an edited version, a failed gate blocks and unrelated gates are ignored). Not done: the gate nodes as persisted decisions, and the delivery step itself (Phase 8 publishing)" },
     { "id": "EP-0801", "last_checkpoint": null, "phase": 8, "title": "OAuth connection framework", "status": "not_started", "evidence": null },
     { "id": "EP-0802", "last_checkpoint": null, "phase": 8, "title": "Publishing pipeline", "status": "not_started", "evidence": null },
     { "id": "EP-0803", "last_checkpoint": null, "phase": 8, "title": "Publishing Center UI", "status": "not_started", "evidence": null },
