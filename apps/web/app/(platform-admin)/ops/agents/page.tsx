@@ -7,7 +7,7 @@ export default function AgentsPage() {
     <AgentOpsPanel
       view={buildAgentOpsView(
         [{ id: 'brief_writer', displayName: 'Brief Writer', department: 'creative', group: 'customer', version: 1, status: 'published' }],
-        [{ id: 'run-1', agentId: 'brief_writer', state: 'running', costMicros: 400, costLimitMicros: 1000, stopReason: null }],
+        [{ id: 'run-1', agentId: 'brief_writer', state: 'RUNNING', costMicros: 400, costLimitMicros: 1000, stopReason: null }],
       )}
     />
   );

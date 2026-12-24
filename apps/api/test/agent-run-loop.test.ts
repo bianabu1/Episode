@@ -49,4 +49,43 @@ describe('agent run loop (EP-0505, EP-0506)', () => {
     expect(exec.ran).toEqual(['brief']);
     expect(result.statuses.get('publish')).toBe('pending');
   });
+
+  it('files one approval request for a held task and marks its run waiting on it', async () => {
+    const requested: string[] = [];
+    const waiting: Array<[string, string]> = [];
+    const gate = {
+      requestApproval: async (id: string) => {
+        requested.push(id);
+        return `approval-${id}`;
+      },
+      markWaiting: async (id: string, approvalId: string) => {
+        waiting.push([id, approvalId]);
+      },
+    };
+    const result = await runPlan(plan, executor(), { costLimitMicros: 1000, gate });
+    expect(result.stopReason).toBe('awaiting_approval');
+    expect(requested).toEqual(['publish']);
+    expect(waiting).toEqual([['publish', 'approval-publish']]);
+    expect(result.approvalRequests).toEqual({ publish: 'approval-publish' });
+  });
+
+  it('does not file a second request when the loop runs again, and completes after the decision', async () => {
+    let requests = 0;
+    const gate = {
+      requestApproval: async () => {
+        requests += 1;
+        return 'approval-1';
+      },
+      markWaiting: async () => undefined,
+    };
+    const first = await runPlan(plan, executor(), { costLimitMicros: 1000, gate });
+    const second = await runPlan(plan, executor(), {
+      costLimitMicros: 1000,
+      gate,
+      approvals: new Set(['publish']),
+      approvalRequests: first.approvalRequests,
+    });
+    expect(requests).toBe(1);
+    expect(second.stopReason).toBe('completed');
+  });
 });

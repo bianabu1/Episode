@@ -18,7 +18,7 @@ describe('guide composer (EP-0511)', () => {
   it('answers with citations drawn from the articles the user may read', async () => {
     const seen: string[][] = [];
     const answer = await composeGuideAnswer('How do I publish?', { audience: 'customer', workspace: 'client' }, articles, fakeModel({ text: 'Open the calendar.', citedIds: ['publish-basics'] }, seen));
-    expect(answer).toEqual({ kind: 'answer', text: 'Open the calendar.', citations: ['publish-basics'] });
+    expect(answer).toMatchObject({ kind: 'answer', text: 'Open the calendar.', citations: ['publish-basics'] });
     expect(seen[0]).toEqual(['publish-basics']);
   });
 

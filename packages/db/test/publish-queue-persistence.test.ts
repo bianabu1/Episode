@@ -69,7 +69,7 @@ describe('publish queue and terminal agent runs (EP-0802, EP-0503)', () => {
   it('keeps a finished agent run\'s status fixed', async () => {
     await db.query("INSERT INTO agent_versions (agent_id, version, display_name) VALUES ('brief_agent', 1, 'Brief')");
     const run = await db.query<{ id: string }>(
-      "INSERT INTO agent_task_runs (org_id, task_ref, agent_id, agent_version, status, ended_at, cost_limit_micros, timeout_seconds, started_by) VALUES ($1, 'task-1', 'brief_agent', 1, 'completed', now(), 100, 60, $2) RETURNING id",
+      "INSERT INTO agent_task_runs (org_id, task_ref, agent_id, agent_version, status, ended_at, cost_limit_micros, timeout_seconds, started_by, run_state) VALUES ($1, 'task-1', 'brief_agent', 1, 'completed', now(), 100, 60, $2, 'COMPLETED') RETURNING id",
       [org, member],
     );
     await expect(db.query("UPDATE agent_task_runs SET status = 'running', ended_at = NULL WHERE id = $1", [run.rows[0]!.id])).rejects.toMatchObject({ code: '55000' });

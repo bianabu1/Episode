@@ -17,6 +17,7 @@ import { registerTeamRoutes } from './teams/team-routes.ts';
 import { registerWorkspaceRoutes } from './workspace/workspace-routes.ts';
 import { registerOnboardingRoutes } from './onboarding/onboarding-routes.ts';
 import { registerBillingRoutes } from './billing/billing-routes.ts';
+import { registerPlatformFinanceRoutes } from './platform/finance-routes.ts';
 import { registerImportRoutes } from './imports/imports-routes.ts';
 
 export interface BuildServerOptions {
@@ -131,6 +132,7 @@ export function buildServer({
     registerWorkspaceRoutes(app, db);
     registerOnboardingRoutes(app, db, { stallHours: config.ONBOARDING_STALL_HOURS });
     registerBillingRoutes(app, db, { billingEnabled: config.BILLING_ENABLED });
+    registerPlatformFinanceRoutes(app, db);
     registerImportRoutes(app, db);
   }
 
