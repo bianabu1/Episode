@@ -24,7 +24,7 @@ export interface AuditEntry {
   detail: string;
 }
 
-export const MAX_GRANT_HOURS = 24;
+export const MAX_GRANT_HOURS = 72; // matches support_access_grants in database/migrations/0004_platform_admin.sql
 
 export interface SupportAccess {
   grant(input: Omit<SupportGrant, 'id' | 'revokedAt'>, now: Date): SupportGrant;

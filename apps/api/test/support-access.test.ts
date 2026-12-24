@@ -38,7 +38,7 @@ describe('time-bound support access (EP-1103)', () => {
   it('refuses a grant with no purpose, a lifetime over the maximum, or access the customer has not approved', () => {
     const access = createSupportAccess();
     expect(() => access.grant({ ...base, purpose: ' ' }, now)).toThrow(/needs a purpose/);
-    expect(() => access.grant({ ...base, expiresAt: hoursFromNow(48) }, now)).toThrow(/at most 24 hours/);
+    expect(() => access.grant({ ...base, expiresAt: hoursFromNow(96) }, now)).toThrow(/at most 72 hours/);
     expect(() => access.grant({ ...base, customerApproved: false }, now)).toThrow(/customer approval/);
   });
 
