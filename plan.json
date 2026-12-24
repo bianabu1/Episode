@@ -185,7 +185,7 @@
     { "id": "EP-1117", "last_checkpoint": null, "phase": 11, "title": "Financial Intelligence Center UI", "status": "not_started", "evidence": null },
     { "id": "EP-0415", "last_checkpoint": null, "phase": 9, "title": "Spending limits per customer, series, episode and job", "status": "not_started", "evidence": null },
     { "id": "EP-0613", "last_checkpoint": null, "phase": 6, "title": "Character consistency evaluation", "status": "not_started", "evidence": null },
-    { "id": "EP-0614", "last_checkpoint": null, "phase": 6, "title": "Post-generation quality evaluation", "status": "not_started", "evidence": null },
+    { "id": "EP-0614", "last_checkpoint": null, "phase": 6, "title": "Post-generation quality evaluation", "status": "in_review", "evidence": "apps/api/src/creative/regeneration.ts (planRegeneration: stops at the attempt cap, records the distinct findings as the reason, suggests the first untried provider in preference order); apps/api/test/regeneration.test.ts (3 tests). Not done: reference-adherence and lip-sync rubric dimensions (need the provider and vision evaluators), a stored regeneration mark and manual approval flow, and the credit cap" },
     { "id": "EP-0615", "last_checkpoint": null, "phase": 6, "title": "Production transparency for customers", "status": "not_started", "evidence": null },
     { "id": "EP-0616", "last_checkpoint": null, "phase": 6, "title": "End-to-end production scenario test", "status": "not_started", "evidence": null },
     { "id": "EP-1118", "last_checkpoint": null, "phase": 11, "title": "Router admin controls and benchmarks", "status": "not_started", "evidence": null },
