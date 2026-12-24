@@ -12,4 +12,4 @@ Each reviewer records their own decision in the pack's sign-off block and in pla
 | 05-owner-decisions.md | several | Owner decisions that block design or release | docs/adr/0059, 0061, 0010 |
 | 06-red-team-agent-team-design.md | EP-0516 | Design for the Red Team agent team (proposed ADR) | docs/adr/0060-agent-runtime-design.md |
 
-Each pack lists what the reviewer must check, the evidence to inspect, and the sign-off block. Live counts in these packs were taken from plan.json on 2026-12-24: 35 completed, 98 in review, 17 in progress, 9 blocked, 25 not started.
+Each pack lists what the reviewer must check, the evidence to inspect, and the sign-off block. Live counts in these packs were taken from plan.json on 2026-12-24: 35 completed, 115 in review, 16 in progress, 9 blocked, 9 not started.

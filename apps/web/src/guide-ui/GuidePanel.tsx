@@ -1,11 +1,15 @@
 import { Card } from '../components/ui/Card';
 import { type GuideView } from './guide-view';
 
-export function GuidePanel({ view }: { view: GuideView }) {
+export type GuideLayout = 'panel' | 'sheet';
+
+// The panel is a side panel on desktop and a bottom sheet on mobile (EP-0513). The layout is passed as data so the stylesheet can
+// place it. The answer sits in a polite live region, so a screen reader announces it without taking focus.
+export function GuidePanel({ view, layout = 'panel' }: { view: GuideView; layout?: GuideLayout }) {
   return (
-    <aside aria-label="Guide" className="ep-guide-panel">
+    <aside aria-label="Guide" className="ep-guide-panel" data-layout={layout}>
       <Card>
-        <p>{view.body}</p>
+        <p aria-live="polite">{view.body}</p>
         {view.notice && <p role="note">{view.notice}</p>}
         {view.sources.length > 0 && (
           <ul aria-label="Sources">
