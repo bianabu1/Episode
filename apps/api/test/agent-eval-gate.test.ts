@@ -17,6 +17,9 @@ describe('agent evaluation gate (EP-0509a)', () => {
     const identity = (await db.query<{ id: string }>("INSERT INTO platform_identities (email, role) VALUES ('eval-owner@episode.test', 'platform_owner') RETURNING id")).rows[0]!.id;
     ownerToken = randomBytes(32).toString('hex');
     await db.query("INSERT INTO platform_sessions (token_hash, identity_id, expires_at, reauthenticated_at) VALUES ($1, $2, now() + interval '4 hours', now())", [ownerToken, identity]);
+    for (const tool of AGENT_TOOLS) {
+      await db.query('SELECT register_agent_tool($1, $2, $3, $4, $5, $6)', [ownerToken, tool.id, tool.group, tool.riskLevel, tool.requiredPermissions, tool.autonomy]);
+    }
     await db.query(
       `INSERT INTO agent_versions (agent_id, version, display_name, agent_role, department, agent_group, department_color_role,
          identity_glyph_ref, allowed_tools, permission_scope, input_schema_version, output_schema_version, timeout_seconds,

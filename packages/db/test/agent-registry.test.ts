@@ -72,6 +72,7 @@ describe('agent registry contract (EP-0501, EP-0501a)', () => {
     db = new PGlite();
     await migrate(db);
     ownerToken = await platformToken('platform_owner');
+    await db.query("SELECT register_agent_tool($1, 'read_brief', 'customer', 'low', ARRAY['brief:read'], 'autonomous')", [ownerToken]);
     supportToken = await platformToken('platform_support');
   });
 
@@ -128,5 +129,13 @@ describe('agent registry contract (EP-0501, EP-0501a)', () => {
     await expect(db.query('SELECT publish_agent_version($1, $2, $3)', [supportToken, 'brief_writer', 1])).rejects.toMatchObject({
       code: '42501',
     });
+  });
+
+  it('refuses to publish a version that names a tool the registry does not hold (EP-0507)', async () => {
+    await draft({ allowed_tools: ['read_brief', 'send_mail'] });
+    await db.query("SELECT record_eval_score($1, 'brief_writer', 1, 'adversarial', 5, 5)", [ownerToken]);
+    await expect(db.query('SELECT publish_agent_version($1, $2, $3)', [ownerToken, 'brief_writer', 1])).rejects.toThrow(/send_mail/);
+    const status = await db.query<{ status: string }>("SELECT status FROM agent_versions WHERE agent_id = 'brief_writer'");
+    expect(status.rows[0]!.status).toBe('draft');
   });
 });

@@ -21,6 +21,7 @@ describe('evaluation gate for promotion (EP-0509a)', () => {
     db = new PGlite();
     await migrate(db);
     ownerToken = await platformToken('platform_owner');
+    await db.query("SELECT register_agent_tool($1, 'read_brief', 'customer', 'low', ARRAY['brief:read'], 'autonomous')", [ownerToken]);
     supportToken = await platformToken('platform_support');
     await db.query(
       `INSERT INTO agent_versions (agent_id, version, display_name, agent_role, department, agent_group, department_color_role,
